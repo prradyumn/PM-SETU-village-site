@@ -858,7 +858,7 @@ function applyGrade(k) {    // ease the live grade toward the stop's target (k =
 }
 applyGrade(1);
 // optional creative LUT (33³ .cube exported from Premiere Lumetri / Resolve), applied in display space: ?lut=<url> or GRADE_LUT
-const GRADE_LUT = null;
+const GRADE_LUT = 'data/grade.cube';   // the Premiere/Lumetri grade, fitted from graded stills by tools/fit-lut.mjs
 const lutUrl = Q.get('lut') || GRADE_LUT;
 if (lutUrl && !Q.has('nolut')) new LUTCubeLoader().loadAsync(lutUrl).then(r => {
   gradeU.tLut.value = r.texture3D; grade.material.defines.USE_LUT = ''; grade.material.needsUpdate = true;
