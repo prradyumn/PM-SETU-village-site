@@ -82,7 +82,8 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     .lab-card .next{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
     .lab-card .next b{display:block;font:600 11px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:6px}
     @media (max-width:700px){.lab-card{top:auto;bottom:140px;right:50%;transform:translateX(50%)}.lab-card.hide{transform:translate(50%,12px)}}
-    body.render .lab-title,body.render .lab-bar{display:none}`;
+    body.render .lab-title,body.render .lab-bar{display:none}
+    body.story .lab-bar,body.story .lab-hint,body.story .lab-prompt{display:none}`;
   root.appendChild(css);
   const titleEl = ui.querySelector('h1'), subEl = ui.querySelector('p'), bar = ui.querySelector('.lab-bar');
 
@@ -683,7 +684,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     if (ask.open) prompt.classList.add('hide');
   }
   prompt.onclick = () => showCard(ask.key);
-  addEventListener('keydown', e => { if (running && W.on && e.code === 'KeyE' && !e.repeat) showCard(ask.open ? null : ask.key); });
+  addEventListener('keydown', e => { if (running && W.on && e.code === 'KeyE' && !document.body.classList.contains('story') && !e.repeat) showCard(ask.open ? null : ask.key); });
 
   // ---------------------------------------------------------------- the student belongs to the room: a contact shadow, and
   // the room's own baked light on them. A one-off top-down render of each lab's floor (everything above 35 cm clipped)
@@ -778,6 +779,10 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     const fwd = new THREE.Vector3(Math.sin(W.camYaw), 0, Math.cos(W.camYaw)), right = new THREE.Vector3(-fwd.z, 0, fwd.x), mv = new THREE.Vector3();
     if (keys.KeyW || keys.ArrowUp) mv.add(fwd); if (keys.KeyS || keys.ArrowDown) mv.sub(fwd);
     if (keys.KeyD || keys.ArrowRight) mv.sub(right); if (keys.KeyA || keys.ArrowLeft) mv.add(right);
+    if (W.auto) {                                  // story mode: walking to a point by itself
+      const dx = W.auto.x - W.pos.x, dz = W.auto.z - W.pos.z, d = Math.hypot(dx, dz);
+      if (d < .2) { const r = W.auto.done; W.auto = null; r(); } else mv.set(dx, 0, dz);
+    }
     if (W.leaving) mv.set(WALK.door.x - W.pos.x, 0, WALK.door.z - W.pos.z);
     const want = W.leaving ? 1.6 : mv.lengthSq() > 0 ? (keys.ShiftLeft || keys.ShiftRight ? 3.2 : 1.5) : 0;
     if (mv.lengthSq() > 0) { const ty = Math.atan2(mv.x, mv.z); let d = ty - W.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); W.yaw += d * Math.min(1, dt * 10); }
@@ -795,7 +800,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     updatePrompt();
     // walking forward swings the camera round behind the student, so A / D steer like turning a corner
     const fwdOnly = (keys.KeyW || keys.ArrowUp) && !(keys.KeyS || keys.ArrowDown);
-    if (fwdOnly && !W.dragging && W.speed > .3) { let d = W.yaw - W.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); W.camYaw += d * Math.min(1, dt * 1.6); }
+    if ((fwdOnly || W.auto) && !W.dragging && W.speed > .3) { let d = W.yaw - W.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); W.camYaw += d * Math.min(1, dt * 1.6); }
     // a wall behind the student: swing the camera round to the open side of the room, but only while standing or walking
     // forward. Backing or sidestepping towards a wall, a swing would flip what S / A / D mean; the arm shortens and rises instead.
     const steering = keys.KeyS || keys.ArrowDown || keys.KeyA || keys.ArrowLeft || keys.KeyD || keys.ArrowRight;
@@ -814,7 +819,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     exitPortal.near(Math.min(1, Math.max(0, 1 - (dd - .8) / 3)));
     if (!W.leaving && dd < 1.0) { W.leaving = true; setTimeout(() => close(), 380); }
   }
-  addEventListener('keydown', e => { if (!running || !W.on) return; W.keys[e.code] = true; if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+  addEventListener('keydown', e => { if (!running || !W.on || document.body.classList.contains('story')) return; W.keys[e.code] = true; if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
   addEventListener('keyup', e => { W.keys[e.code] = false; });
   { let drag = null; const el = renderer.domElement;
     el.addEventListener('pointerdown', e => { if (W.on) { drag = { x: e.clientX, y: e.clientY }; W.dragging = true; } });
@@ -953,6 +958,14 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     walker: () => W.ST ? { x: +W.pos.x.toFixed(2), z: +W.pos.z.toFixed(2), on: W.on, view } : null,
     debug: () => ({ on: W.on, view, fly: !!fly, ctl: controls.enabled, cam: camera.position.toArray().map(v => +v.toFixed(2)), look: W.look.toArray().map(v => +v.toFixed(2)), pos: W.pos.toArray().map(v => +v.toFixed(2)), rig: W.ST ? W.ST.rig.position.toArray().map(v => +v.toFixed(2)) : null, inScene: W.ST ? !!W.ST.rig.parent : null, busy, phase, pr: renderer.getPixelRatio(), cv: [renderer.domElement.width, renderer.domElement.height, renderer.domElement.style.width, renderer.domElement.style.height], vp: renderer.getViewport(new THREE.Vector4()).toArray(), rt: [rtLab.width, rtLab.height], dpr: devicePixelRatio, win: [innerWidth, innerHeight], prTier, light: +W.light.toFixed(2), near: ask.key, card: ask.open, floor: Object.keys(floorLum) }), walkerAim: y => { W.camYaw = y; }, walkerTo: (x, z) => { W.pos.set(x, 0, z); },
     get anim() { return anim; }, get fly() { return fly; }, get phase() { return phase; },
+    // story mode (story.js) directs the visit
+    story: {
+      walk: pts => pts.reduce((p, [x, z]) => p.then(() => new Promise(done => { W.auto = { x, z, done }; })), Promise.resolve()),
+      card: key => showCard(key),
+      transform: () => new Promise(r => { transform(mode === 'old'); const w = () => (busy ? requestAnimationFrame(w) : r()); requestAnimationFrame(w); }),
+      ready: () => W.on && !busy && !fly,
+      close: () => close(),
+    },
   };
   return { close };
 }

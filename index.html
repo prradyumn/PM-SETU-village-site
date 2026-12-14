@@ -25,6 +25,7 @@
   #bar{position:fixed;left:50%;top:calc(50% + 22px);width:180px;height:2px;margin-left:-90px;background:rgba(255,255,255,.12)}
   #bar i{display:block;height:100%;width:0;background:#ff7900;transition:width .3s}
   body.render #ui,body.render #title,body.render #hint{display:none}
+  body.story #ui,body.story #title,body.story #hint{display:none}
   @media(max-width:820px){#ui{bottom:10px;flex-wrap:wrap;gap:4px}#ui button{padding:9px 10px;font-size:12px}#hint{display:none}}
 </style>
 <script type="importmap">
@@ -1302,7 +1303,8 @@ function frame() {
   // the student heading for the portal: start fetching the lab before they reach it
   if (PL && PL.active && PL.pos && portal && !labPrefetched && Math.hypot(PL.pos.x - portal.position.x, PL.pos.z - portal.position.z) < 60) prefetchLab();
   if (PL && PL.active && PL.pos) { const d = water.position.y - PL.pos.y; wadeU.value.set(PL.pos.x, -PL.pos.z, d > -.04 ? Math.min(1, (d + .04) * 6) * (.35 + .65 * Math.min(1, PL.speed / 2)) : 0); } else wadeU.value.z = 0;
-  if (PL && PL.active) PL.step(dt); else if (walk.isLocked) walkStep(dt); else orbit.update();
+  if (PL && PL.active) PL.step(dt); else if (walk.isLocked) walkStep(dt); else if (!window.__v.storyCam) orbit.update();
+  if (window.__v.storyCam) window.__v.storyCam(dt);    // story mode directs the camera (story.js)
   // while you play, a tight 60 m shadow around the student (four times the texel density of the 120 m stops), pushed ahead
   // along the view so what you walk towards is covered; the stop's own extent comes back when you stop
   if (PL && PL.active && !playExt) { playExt = shadowExtent; shadowExtent = 60; } else if (!(PL && PL.active) && playExt) { shadowExtent = playExt; playExt = 0; }
@@ -1451,6 +1453,8 @@ if (!RENDER && !Q.has('noPlayer') && portal) {
     .catch(err => { console.warn('Player unavailable', err); pb.remove(); return null; });
 }
 if (aaaM) window.__v.aaa = (await aaaM).install();
+// story mode: one button plays the whole film (story.js), once the student can walk
+if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v)).catch(err => console.warn('Story unavailable', err));
 if (STOPS[Q.get('shot')]) goStop(Q.get('shot'), true);
 if (portal) portal.lod(camera.position);
 if (!Q.has('noclouds')) { cloudify(scene); window.__playerReady?.then(P => P && cloudify(scene)); }

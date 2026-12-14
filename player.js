@@ -51,7 +51,7 @@ export async function installPlayer(v) {
   const camPos = new THREE.Vector3(), look = new THREE.Vector3();
   const blocked = (xb, yb) => { for (const c of colliders) if (xb > c[0] - .32 && xb < c[2] + .32 && yb > c[1] - .32 && yb < c[3] + .32) return true; return wallHit(xb, yb) || terrain(xb, yb) < 0.25 || ground(xb, yb) - pos.y > 0.55; };
 
-  addEventListener('keydown', e => { if (!P.active) return; keys[e.code] = true;
+  addEventListener('keydown', e => { if (!P.active || P.story) return; keys[e.code] = true;
     if (e.code === 'Space') { e.preventDefault(); if (grounded) { vy = 5.6; grounded = false; } }
     if (e.code === 'Escape' && !document.pointerLockElement) stop(); });
   addEventListener('keyup', e => { keys[e.code] = false; });
@@ -60,7 +60,7 @@ export async function installPlayer(v) {
   el.addEventListener('pointerdown', e => { if (P.active) drag = { x: e.clientX, y: e.clientY }; });
   addEventListener('pointerup', () => drag = null);
   addEventListener('pointermove', e => {
-    if (!P.active) return;
+    if (!P.active || P.story) return;
     let dx = 0, dy = 0;
     if (document.pointerLockElement === el) { dx = e.movementX; dy = e.movementY; }
     else if (drag) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; }
@@ -69,14 +69,16 @@ export async function installPlayer(v) {
   el.addEventListener('dblclick', () => { if (P.active) el.requestPointerLock?.(); });
   el.addEventListener('wheel', e => { if (P.active) { e.preventDefault(); distT = THREE.MathUtils.clamp(distT + e.deltaY * 0.004, 2.4, 10); } }, { passive: false });
 
-  function start(at) {
+  function start(at, opts = {}) {
     const sp = at || { xb: -50, yb: 6 };
+    P.story = !!opts.story; P.holdCam = false; P.drive = null; for (const k in keys) keys[k] = false;
     pos.copy(toThree(sp.xb, sp.yb, ground(sp.xb, sp.yb)));
     const d = new THREE.Vector3().subVectors(door, pos); yaw = camYaw = Math.atan2(d.x, d.z);
     vy = 0; grounded = true; entering = false;
     P.active = true; rig.visible = beam.visible = blob.visible = true; ST.fill.value = .28;
     if (sp.away) yaw = camYaw = yaw + Math.PI;     // coming back out of the lab: walk away from the door
-    orbit.enabled = false; hud.style.display = exitBtn.style.display = '';
+    orbit.enabled = false; hud.style.display = exitBtn.style.display = P.story ? 'none' : '';
+    if (P.story) beam.visible = false;
     hud.innerHTML = 'W A S D move · Shift run · Space jump · drag to look (double-click for mouse-look) · wheel zoom<br><b>Follow the light to the ITI main entrance and step through the portal</b>';
     camera.fov = fov = 50; camera.updateProjectionMatrix();
     const vw = viewAt(pos, camYaw); camPos.copy(vw.p); look.copy(vw.t);
@@ -93,12 +95,15 @@ export async function installPlayer(v) {
   // the view the ITI button glides to before handing control to the student, facing the door
   P.viewFor = sp => { const at = toThree(sp.xb, sp.yb, ground(sp.xb, sp.yb)), d = new THREE.Vector3().subVectors(door, at); return viewAt(at, Math.atan2(d.x, d.z)); };
   function stop() {
-    P.active = false; rig.visible = beam.visible = blob.visible = false; ST.fill.value = 0;
+    P.active = false; rig.visible = beam.visible = blob.visible = false; ST.fill.value = 0; P.drive = null; P.story = false; P.holdCam = false;
     hud.style.display = exitBtn.style.display = 'none'; orbit.enabled = true; document.exitPointerLock?.();
     orbit.target.copy(pos).add(new THREE.Vector3(0, 1.4, 0)); orbit.update();
   }
   exitBtn.onclick = stop;
   P.start = start; P.stop = stop;
+  // story mode: walk a path of Blender (x, y) points; face a point; where the student is
+  P.walk = path => new Promise(done => { P.drive = { path, i: 0, done }; });
+  P.face = (xb, yb) => { const t = toThree(xb, yb, 0); yaw = camYaw = Math.atan2(t.x - pos.x, t.z - pos.z); rig.rotation.y = yaw + FACE; };
 
   P.step = function (dt) {
     const t = performance.now() / 1000;
@@ -108,6 +113,12 @@ export async function installPlayer(v) {
     const mv = new THREE.Vector3();
     if (keys.KeyW || keys.ArrowUp) mv.add(fwd); if (keys.KeyS || keys.ArrowDown) mv.sub(fwd);
     if (keys.KeyD || keys.ArrowRight) mv.sub(right); if (keys.KeyA || keys.ArrowLeft) mv.add(right);
+    // story autopilot: walk a path of Blender (x, y) points instead of reading the keys
+    if (P.drive) {
+      const D = P.drive, [tx, ty] = D.path[D.i], tp = toThree(tx, ty, 0), dx = tp.x - pos.x, dz = tp.z - pos.z, d = Math.hypot(dx, dz);
+      if (d < (D.i === D.path.length - 1 ? .35 : .9)) { if (++D.i >= D.path.length) { P.drive = null; D.done(); } }
+      else mv.set(dx / d, 0, dz / d);
+    }
     const running = keys.ShiftLeft || keys.ShiftRight;
     // once inside the portal's pull the student keeps walking on through it
     const want = entering ? Math.max(1.6, speedS) : mv.lengthSq() > 0 ? (running ? 4.4 : 1.6) : 0;
@@ -138,7 +149,9 @@ export async function installPlayer(v) {
     v.portal.near(THREE.MathUtils.clamp(1 - (dp - 1) / 6, 0, 1));
     if (!entering && dp < 1.35) { entering = true; enter(); }
 
-    // camera: lagged orbit follow with a slight run FOV kick, kept above ground
+    // camera: lagged orbit follow with a slight run FOV kick, kept above ground (story mode may hold it for its own shot)
+    if (P.story && speedS > .3) { let d = yaw - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * Math.min(1, dt * 1.4); }
+    if (P.holdCam) { P.focus.copy(pos); P.pos = pos; P.speed = speedS; P.grounded = grounded; return; }
     dist += (distT - dist) * Math.min(1, dt * 6);
     const head = new THREE.Vector3(pos.x, pos.y + 1.55, pos.z);
     const off = new THREE.Vector3(-Math.sin(camYaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(camYaw) * Math.cos(pitch)).multiplyScalar(dist);
@@ -151,8 +164,7 @@ export async function installPlayer(v) {
   };
 
   async function enter() {
-    hud.innerHTML = '<b>Stepping into the ITI lab…</b>';
-    P.resumeAt = { xb: -71.8, yb: -9.5, away: true };
+    if (!P.story) { hud.innerHTML = '<b>Stepping into the ITI lab…</b>'; P.resumeAt = { xb: -71.8, yb: -9.5, away: true }; }
     await v.enterLab({ by: 'player' });
     stop(); entering = false;
   }
