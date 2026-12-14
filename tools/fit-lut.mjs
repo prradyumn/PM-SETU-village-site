@@ -1,8 +1,9 @@
-// Fit a 33^3 .cube LUT from (original, Premiere-graded) frame pairs: global polynomial prior + regularized lattice residual.
-import { createRequire } from 'module'; import fs from 'fs';
-const require = createRequire('/Users/pradyumnawasthi/Desktop/mission iti/PM-SETU village site/tools/package.json');
-const sharp = require('sharp');
-const ROOT = '/Users/pradyumnawasthi/Desktop/mission iti/PM-SETU village site/grade';
+// Fit a 33^3 .cube LUT from (original, graded) frame pairs: global polynomial prior + regularized lattice residual.
+// Premiere 2027 has no Lumetri "Export .cube", so the grade is measured instead: export the same frames graded.
+// usage (from tools/): node fit-lut.mjs [out=../data/grade.cube]   reads ../grade/frames/<n>.png and ../grade/graded/<n>0.png
+import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url'; import sharp from 'sharp';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(HERE, '..', 'grade');
 const N = 33;
 async function rgb(p) { const { data, info } = await sharp(p).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { d: data, w: info.width, h: info.height }; }
 async function pairs(names) {
@@ -68,9 +69,10 @@ function err(L, { a, b }) { let s = 0, mx = 0, n = 0, id = 0;
   for (let i = 0; i < a.length; i += 3 * 3) { const o = apply(L, a[i] / 255, a[i + 1] / 255, a[i + 2] / 255);
     for (let c = 0; c < 3; c++) { const e = Math.abs(o[c] * 255 - b[i + c]); s += e; mx = Math.max(mx, e); id += Math.abs(a[i + c] - b[i + c]); } n += 3; }
   return { mae: +(s / n).toFixed(2), max: +mx.toFixed(1), identityMae: +(id / n).toFixed(2) }; }
-const names = ['ghat', 'street', 'aerial'], all = await pairs(names);
-for (let h = 0; h < 3; h++) { const L = fit(all.filter((_, i) => i !== h)); console.log('held out', names[h], err(L, all[h])); }
+const names = fs.readdirSync(`${ROOT}/graded`).filter(f => /0\.png$/.test(f)).map(f => f.slice(0, -5)), all = await pairs(names);
+if (all.length > 1) for (let h = 0; h < all.length; h++) { const L = fit(all.filter((_, i) => i !== h)); console.log('held out', names[h], err(L, all[h])); }
 const L = fit(all); for (const p of all) console.log('fit all, on', p.n, err(L, p));
 let out = `TITLE "PM-SETU Premiere grade (fitted from Lumetri stills)"\nLUT_3D_SIZE ${N}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n`;
 for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const n = ((k * N + j) * N + i) * 3; out += `${L[n].toFixed(6)} ${L[n + 1].toFixed(6)} ${L[n + 2].toFixed(6)}\n`; }
-fs.writeFileSync(process.argv[2], out); console.log('wrote', process.argv[2], (out.length / 1024).toFixed(0) + ' KB');
+const OUT = process.argv[2] || path.join(HERE, '..', 'data', 'grade.cube');
+fs.writeFileSync(OUT, out); console.log('wrote', OUT, (out.length / 1024).toFixed(0) + ' KB');
