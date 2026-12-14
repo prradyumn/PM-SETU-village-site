@@ -5,6 +5,7 @@ import {
   THREE, OrbitControls, GaussianSplatRenderer, SplatMesh,
   SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, GLTFLoader,
 } from './gsl_bundle.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   // standalone, no three.js import
 
 const ROOM = { x0: -6.25, x1: 6.25, z0: -5.25, z1: 5.25, h: 4.2, cut: 3.0 };
 const SAFFRON = { r: 1.0, g: 0.42, b: 0.04 };
@@ -23,12 +24,14 @@ const STUDIO_GLSL = `
   vec3 labAt(vec2 uv){ vec4 l = texture2D(tLab, uv); return l.rgb + studio(uv) * (1.0 - l.a); }
 `;
 
-export async function open({ host, onExit, onProgress, startState = 'old', entry = 'fade', bg = null }) {
+export async function open({ host, onExit, onProgress, startState = 'old', entry = 'fade', bg = null, ktx2 = null, live = null }) {
   // ---------------------------------------------------------------- shell
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;inset:0;z-index:50;opacity:0;transition:opacity .9s ease;background:#080807';
   (host || document.body).appendChild(root);
-  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: !!window.__labRender });
+  // live: the village keeps rendering underneath while the portal opens, and its camera follows ours into the liquid
+  if (live) root.style.background = 'transparent';
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: !!live, preserveDrawingBuffer: !!window.__labRender });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.localClippingEnabled = true;
@@ -103,44 +106,48 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   let cutK = 1;
   const EMISSIVE = { tube: 0xf2fbff, tube_dim: 0x7d898f, led_panel: 0xffffff, lamp_green: 0x5cff8a, lamp_amber: 0xffb340, bms_led: 0x66e0ff, cnc_inside: 0xeef6ff, bulb: 0xffc070 };
   const EMIT_GAIN = { tube: 2.2, led_panel: 1.8, lamp_green: 2.5, lamp_amber: 1.6, bms_led: 2, cnc_inside: 1.6, bulb: 2.6 };
-  const gltfLoader = new GLTFLoader();
+  const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const texCache = {};
-  function loadTex(uri) {
+  async function fetchBin(u) {          // gzip'd binaries; works whether or not the host already decompressed them
+    const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status);
+    let b = new Uint8Array(await r.arrayBuffer());
+    if (b[0] === 0x1f && b[1] === 0x8b) b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    return b;
+  }
+  function glbJson(b) {               // the JSON chunk of a GLB, read before parsing so textures can load alongside the geometry
+    const dv = new DataView(b.buffer, b.byteOffset), n = dv.getUint32(12, true);
+    return JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n)));
+  }
+  // big baked textures arrive GPU-compressed (KTX2) through the village's loader; the transcoded data is re-wrapped in this
+  // bundle's three.js classes (formats are plain GL enums, the same in both). Smaller ones, or no loader: plain JPG.
+  function loadTex(uri, useKtx) {
     return texCache[uri] ||= (async () => {
+      if (useKtx && ktx2) {
+        try {
+          const k = await ktx2.loadAsync(`lab/mesh/${uri.replace(/\.jpg$/, '.ktx2')}`);
+          if (k.isCompressedTexture) {
+            const t = new THREE.CompressedTexture(k.mipmaps, k.image.width, k.image.height, k.format, k.type);
+            t.colorSpace = THREE.SRGBColorSpace; t.minFilter = k.minFilter; t.magFilter = THREE.LinearFilter;
+            t.generateMipmaps = false; t.flipY = false; t.anisotropy = 8; t.needsUpdate = true;
+            return t;
+          }
+        } catch (e) { console.warn('ktx2 fallback', uri, e); }
+      }
       const r = await fetch(`lab/mesh/${uri}`); if (!r.ok) throw new Error(uri + ' ' + r.status);
       const img = new Image(); img.src = URL.createObjectURL(await r.blob()); await img.decode();
       const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
       return t;
     })();
   }
-  function toGLB(js) {          // the scene file carries its geometry as base64; pack it as an in-memory GLB
-    const uri = js.buffers[0].uri, raw = atob(uri.slice(uri.indexOf(',') + 1));
-    const bin = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
-    js.buffers = [{ byteLength: bin.length }];
-    const jsonBytes = new TextEncoder().encode(JSON.stringify(js));
-    const jPad = (4 - jsonBytes.length % 4) % 4, bPad = (4 - bin.length % 4) % 4;
-    const jLen = jsonBytes.length + jPad, bLen = bin.length + bPad, total = 12 + 8 + jLen + 8 + bLen;
-    const out = new ArrayBuffer(total), dv = new DataView(out), u8 = new Uint8Array(out);
-    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
-    dv.setUint32(12, jLen, true); dv.setUint32(16, 0x4E4F534A, true); u8.set(jsonBytes, 20); u8.fill(0x20, 20 + jsonBytes.length, 20 + jLen);
-    const o = 20 + jLen; dv.setUint32(o, bLen, true); dv.setUint32(o + 4, 0x004E4942, true); u8.set(bin, o + 8);
-    return out;
-  }
   async function loadRoom(name, L) {
-    const js = await (await fetch(`lab/mesh/${name}.json`)).json();
-    const uriOf = i => js.images[js.textures[i].source].uri, texOf = {};
-    for (const m of js.materials || []) {
-      const pb = m.pbrMetallicRoughness || {}, t = {};
-      if (pb.baseColorTexture) t.map = uriOf(pb.baseColorTexture.index);
-      if (m.emissiveTexture) t.emit = uriOf(m.emissiveTexture.index);
-      delete pb.baseColorTexture; delete pb.metallicRoughnessTexture; delete m.emissiveTexture;
-      delete m.normalTexture; delete m.occlusionTexture; delete m.extensions;
-      texOf[m.name] = t;
-    }
-    delete js.images; delete js.textures; delete js.samplers; delete js.extensionsUsed; delete js.extensionsRequired;
+    // geometry: meshopt-compressed GLB (tools/build.mjs); extras carry material -> texture uri and which textures have KTX2
+    const glb = await fetchBin(`lab/mesh/${name}.bin`);
+    const { texOf, ktx2: ktxList = [] } = glbJson(glb).extras || {};
     const uris = [...new Set(Object.values(texOf).flatMap(t => [t.map, t.emit]).filter(Boolean))];
-    const tex = Object.fromEntries(await Promise.all(uris.map(async u => [u, await loadTex(u)])));
-    const gltf = await gltfLoader.parseAsync(toGLB(js), './');
+    const [tex, gltf] = await Promise.all([
+      Promise.all(uris.map(async u => [u, await loadTex(u, ktxList.includes(u))])).then(Object.fromEntries),
+      gltfLoader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), './'),
+    ]);
     const planes = [L.clip, L.cutPlane];
     gltf.scene.traverse(o => {
       if (!o.isMesh) return;
@@ -350,7 +357,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
                    #include <colorspace_fragment>
       }`,
   });
-  const bgQuad = new THREE.Mesh(quadGeo, bgMat); bgQuad.renderOrder = -10; bgQuad.frustumCulled = false; frontScene.add(bgQuad);
+  const bgQuad = new THREE.Mesh(quadGeo, bgMat); bgQuad.renderOrder = -10; bgQuad.frustumCulled = false; bgQuad.visible = !live; frontScene.add(bgQuad);
   const cardMat = new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
     uniforms: { tLab: { value: rtLab.texture }, tBg: { value: bgTex }, tSim: { value: null }, uRes: uRes(), uT: { value: 0 },
@@ -404,7 +411,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     fragmentShader: `uniform float uA; varying vec2 vUv; void main(){ float r = length((vUv - 0.5) * vec2(1.0, 2.6)); gl_FragColor = vec4(vec3(1.0, 0.6, 0.25) * exp(-r * r * 9.0) * 0.30 * uA, 1.0); }`,
   });
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.8), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.y = -CARD.h * 0.45; pool.frustumCulled = false;
-  pool.renderOrder = -5; frontScene.add(pool);
+  pool.renderOrder = -5; pool.visible = !live; frontScene.add(pool);
 
   const VIEWS = {
     doll: { p: new THREE.Vector3(15.5, 13.5, 17.5), t: new THREE.Vector3(-0.4, 0.6, 0), fov: 36, min: 9, max: 40, pol: [0.25, 1.35] },
@@ -500,7 +507,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     const open = Math.max(0, spring(t - PT.open));
     cardMat.uniforms.uBead.value = bead; cardMat.uniforms.uOpen.value = open;
     poolMat.uniforms.uA.value = Math.min(1, open);
-    const kb0 = sstep(0.3, 1.6, t); bgMat.uniforms.uBlur.value = 3.0 * kb0; bgMat.uniforms.uDim.value = 0.22 * kb0;
+    const kb0 = live ? 0 : sstep(0.3, 1.6, t); bgMat.uniforms.uBlur.value = 3.0 * kb0; bgMat.uniforms.uDim.value = 0.22 * kb0;
     // 2. the old lab prints itself on the far side
     const kb = Math.min(1, Math.max(0, (t - PT.build0) / PT.build)), h = lerp(-0.3, ROOM.h + 0.3, ease(kb));
     if (kb >= 1) settle(labs.old); else setBuild(labs.old, h, Math.sin(Math.PI * Math.min(1, kb * 1.15)));
@@ -510,10 +517,15 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     const kp = Math.min(1, Math.max(0, (t - PT.push0) / PT.push)), ep = ease(kp);
     frontCam.position.set(lerp(0.32, 0, ep), lerp(0.05, 0, ep), lerp(6.4, -0.35, ep));
     frontCam.lookAt(frontCam.position.x * 0.2, 0, frontCam.position.z - 5);
-    const z = frontCam.position.z, zoom = 1 + 0.3 * (1 - Math.max(z, 0) / 6.4);
+    const z = frontCam.position.z, zoom = live ? 1 : 1 + 0.3 * (1 - Math.max(z, 0) / 6.4);
     bgMat.uniforms.uZoom.value = zoom; cardMat.uniforms.uZoom.value = zoom;
     frontCam.updateMatrixWorld();
+    const was = phase;
     phase = t >= PT.cross ? 'studio' : 'portal';
+    if (live) {
+      if (phase === 'portal') live.onCam(frontCam);
+      else if (was === 'portal') { root.style.background = '#080807'; live.onCross(); }
+    }
     fluid = t >= PT.cross ? Math.exp(-(t - PT.cross) * 1.2) : 0;
     mapPortalCamera(); controls.target.copy(VIEWS.doll.t);
   }
@@ -566,7 +578,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     renderer.setRenderTarget(rtLab); renderer.setClearColor(0x000000, 0); renderer.clear();
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    if (phase === 'portal') renderer.render(frontScene, frontCam);
+    if (phase === 'portal') { if (live) { renderer.setClearColor(0x000000, 0); renderer.clear(); } renderer.render(frontScene, frontCam); }
     else {
       renderer.autoClear = false; renderer.clear();
       renderer.render(compScene, orthoCam);
