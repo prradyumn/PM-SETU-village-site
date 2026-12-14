@@ -6,6 +6,8 @@ import {
   SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, GLTFLoader,
 } from './gsl_bundle.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   // standalone, no three.js import
+import { loadStudent } from './student.js';
+import { makeGlassPortal } from './portal.js';
 
 const ROOM = { x0: -6.25, x1: 6.25, z0: -5.25, z1: 5.25, h: 4.2, cut: 3.0 };
 const SAFFRON = { r: 1.0, g: 0.42, b: 0.04 };
@@ -61,6 +63,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     .lab-bar button{background:rgba(18,17,15,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);color:#f2efe9;font:500 13px/1 Inter,system-ui,sans-serif;padding:11px 15px;border-radius:999px;cursor:pointer;min-height:40px}
     .lab-bar button:hover{background:rgba(30,28,25,.8)} .lab-bar button.on{border-color:#ff9a3d;background:rgba(255,121,0,.18)}
     .lab-bar button:disabled{opacity:.45;cursor:default}
+    .lab-hint{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);padding:9px 16px;border-radius:10px;background:rgba(10,14,13,.55);backdrop-filter:blur(8px);color:#f5f0e6;font:500 13px/1.45 Inter,system-ui,sans-serif;text-align:center;pointer-events:none}
     .lab-ui{transition:opacity .8s} .lab-ui.off{opacity:0;pointer-events:none}
     body.render .lab-title,body.render .lab-bar{display:none}`;
   root.appendChild(css);
@@ -581,15 +584,92 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     track(PT.end, k => portalState(k * PT.end), () => { portalRunning = false; liveSim = true; ui.classList.remove('off'); controls.enabled = true; goView('doll', 1.8); });
   }
 
+  // ---------------------------------------------------------------- the student, walking the lab floor
+  // You come through the glass portal on the east wall as the student and walk the room yourself (third-person, W A S D);
+  // walking back into the portal takes you home. Floor plans: tools/build.mjs labwalk (10 cm cells, benches and walls set).
+  const WALK = { spawn: new THREE.Vector3(2.6, 0, 2.8), door: new THREE.Vector3(5.95, 1.45, 2.8) };
+  const studentP = loadStudent({ THREE, GLTFLoader, MeshoptDecoder }).catch(e => (console.warn('lab student unavailable', e), null));
+  const gridP = fetch('lab/mesh/walk.json').then(r => r.json()).then(j => {
+    const dec = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)); return { ...j, old: dec(j.before), new: dec(j.after) };
+  }).catch(() => null);
+  scene.add(new THREE.HemisphereLight(0xeef2ff, 0x4d463d, 1.35));        // lights only the student: the rooms are baked
+  const keyL = new THREE.DirectionalLight(0xfff1de, 1.5); keyL.position.set(-8, 6, 1.5); scene.add(keyL);
+  const exitPortal = makeGlassPortal(THREE, { w: 1.7, h: 2.7 });
+  exitPortal.rotation.y = -Math.PI / 2; exitPortal.position.copy(WALK.door); exitPortal.setFloor(0); scene.add(exitPortal);
+  const W = { on: false, ST: null, grid: null, pos: WALK.spawn.clone(), yaw: -Math.PI / 2, camYaw: -Math.PI / 2, pitch: .2, dist: 2.6, distT: 2.6,
+              speed: 0, keys: {}, camPos: new THREE.Vector3(), look: new THREE.Vector3(), leaving: false };
+  const hint = document.createElement('div'); hint.className = 'lab-hint';
+  hint.innerHTML = 'W A S D walk · Shift run · drag to look · wheel: closer / further<br><b>Walk back into the portal to return to the village</b>';
+  ui.appendChild(hint);
+  const solid = (x, z) => {                       // the student's 0.22 m footprint against walls, benches and machines
+    if (x < ROOM.x0 + .35 || x > ROOM.x1 - .3 || z < ROOM.z0 + .3 || z > ROOM.z1 - .3) return true;
+    const g = W.grid; if (!g) return false; const bits = g[mode];
+    for (const [dx, dz] of [[0, 0], [.22, 0], [-.22, 0], [0, .22], [0, -.22]]) {
+      const i = Math.floor((x + dx - g.x0) / g.cell), j = Math.floor((z + dz - g.z0) / g.cell);
+      if (i < 0 || j < 0 || i >= g.w || j >= g.h) return true;
+      const k = j * g.w + i; if (bits[k >> 3] >> (k & 7) & 1) return true;
+    }
+    return false;
+  };
+  function walkView(out) {                        // where the follow camera wants to be: behind, a little above, kept inside the room
+    const head = W.look.set(W.pos.x, W.pos.y + 1.5, W.pos.z);
+    const o = new THREE.Vector3(-Math.sin(W.camYaw) * Math.cos(W.pitch), Math.sin(W.pitch), -Math.cos(W.camYaw) * Math.cos(W.pitch));
+    out.copy(head).addScaledVector(o, W.dist);
+    out.x = Math.min(ROOM.x1 - .2, Math.max(ROOM.x0 + .2, out.x)); out.z = Math.min(ROOM.z1 - .2, Math.max(ROOM.z0 + .2, out.z));
+    out.y = Math.min(ROOM.h - .25, Math.max(.4, out.y));
+    return out;
+  }
+  function startWalk(instant) {
+    if (!W.ST) return;
+    view = 'walk'; controls.enabled = false; controls.autoRotate = false; refreshButtons();
+    const p = walkView(new THREE.Vector3());
+    if (instant) { fly = null; setCut(0); camera.position.copy(p); W.camPos.copy(p); camera.fov = 55; camera.updateProjectionMatrix(); camera.lookAt(W.look); W.on = true; return; }
+    fly = { p0: camera.position.clone(), t0: controls.target.clone(), f0: camera.fov, p1: p, t1: W.look.clone(), f1: 55, t: 0, dur: 2.4, k0: cutK, k1: 0,
+            done: () => { W.camPos.copy(camera.position); W.on = true; } };
+  }
+  function stepWalk(dt) {
+    const { keys } = W;
+    const fwd = new THREE.Vector3(Math.sin(W.camYaw), 0, Math.cos(W.camYaw)), right = new THREE.Vector3(-fwd.z, 0, fwd.x), mv = new THREE.Vector3();
+    if (keys.KeyW || keys.ArrowUp) mv.add(fwd); if (keys.KeyS || keys.ArrowDown) mv.sub(fwd);
+    if (keys.KeyD || keys.ArrowRight) mv.sub(right); if (keys.KeyA || keys.ArrowLeft) mv.add(right);
+    if (W.leaving) mv.set(WALK.door.x - W.pos.x, 0, WALK.door.z - W.pos.z);
+    const want = W.leaving ? 1.6 : mv.lengthSq() > 0 ? (keys.ShiftLeft || keys.ShiftRight ? 3.2 : 1.5) : 0;
+    if (mv.lengthSq() > 0) { const ty = Math.atan2(mv.x, mv.z); let d = ty - W.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); W.yaw += d * Math.min(1, dt * 10); }
+    W.speed += (want - W.speed) * Math.min(1, dt * (want > W.speed ? 6 : 9));
+    const nx = W.pos.x + Math.sin(W.yaw) * W.speed * dt, nz = W.pos.z + Math.cos(W.yaw) * W.speed * dt;
+    const stuck = solid(W.pos.x, W.pos.z);        // after the room changes around you, you can always walk out of whatever appeared
+    if (W.leaving || stuck || !solid(nx, nz)) { W.pos.x = nx; W.pos.z = nz; }
+    else if (!solid(nx, W.pos.z)) W.pos.x = nx; else if (!solid(W.pos.x, nz)) W.pos.z = nz; else W.speed *= .5;
+    W.ST.rig.position.copy(W.pos); W.ST.rig.rotation.y = W.yaw + W.ST.FACE;
+    W.ST.animate(dt, W.speed, true, 0);
+    W.dist += (W.distT - W.dist) * Math.min(1, dt * 6);
+    W.camPos.lerp(walkView(new THREE.Vector3()), Math.min(1, dt * 7));
+    camera.position.copy(W.camPos); camera.lookAt(W.look);
+    // the portal home: brighter as you come close, and walking into it ends the visit
+    const dd = Math.hypot(W.pos.x - WALK.door.x, W.pos.z - WALK.door.z);
+    exitPortal.near(Math.min(1, Math.max(0, 1 - (dd - .8) / 3)));
+    if (!W.leaving && dd < 1.0) { W.leaving = true; setTimeout(() => close(), 380); }
+  }
+  addEventListener('keydown', e => { if (!running || !W.on) return; W.keys[e.code] = true; if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+  addEventListener('keyup', e => { W.keys[e.code] = false; });
+  { let drag = null; const el = renderer.domElement;
+    el.addEventListener('pointerdown', e => { if (W.on) drag = { x: e.clientX, y: e.clientY }; });
+    addEventListener('pointerup', () => { drag = null; });
+    addEventListener('pointermove', e => { if (!drag || !W.on) return;
+      W.camYaw -= (e.clientX - drag.x) * .006; W.pitch = Math.min(.9, Math.max(-.15, W.pitch + (e.clientY - drag.y) * .004)); drag = { x: e.clientX, y: e.clientY }; });
+    el.addEventListener('wheel', e => { if (W.on) { e.preventDefault(); W.distT = Math.min(4, Math.max(1.3, W.distT + e.deltaY * .003)); } }, { passive: false }); }
+  Promise.all([studentP, gridP]).then(([ST, g]) => { if (!ST) return; W.ST = ST; W.grid = g; ST.rig.visible = true; ST.rig.position.copy(W.pos); ST.rig.rotation.y = W.yaw + ST.FACE; scene.add(ST.rig); refreshButtons(); });
+
   // ---------------------------------------------------------------- buttons
   const B = {};
   const mk = (k, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; bar.appendChild(b); B[k] = b; };
-  mk('doll', 'Dollhouse', () => goView('doll'));
-  mk('inside', 'Step inside', () => goView('inside', 3.2));
+  mk('doll', 'Dollhouse', () => { W.on = false; controls.enabled = true; goView('doll'); });
+  mk('inside', 'Walk', () => startWalk(false));
   mk('swap', 'Transform to new ITI', () => transform(mode === 'old'));
   mk('exit', 'Back to the village', () => close());
   function refreshButtons() {
-    B.doll.classList.toggle('on', view === 'doll'); B.inside.classList.toggle('on', view === 'inside');
+    B.doll.classList.toggle('on', view === 'doll'); B.inside.classList.toggle('on', view === 'walk');
+    B.inside.hidden = !W.ST; hint.style.display = view === 'walk' ? '' : 'none';
     B.swap.textContent = mode === 'old' ? 'Transform to new ITI' : 'Back to the old ITI';
     for (const b of Object.values(B)) b.disabled = busy && b !== B.exit;
   }
@@ -599,6 +679,8 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   let running = true, frames = 0, time = 0, last = performance.now();
   function tick(dt) {
     time += dt;
+    exitPortal.tick(dt);
+    if (W.on && !fly) stepWalk(dt);
     sheetMat.uniforms.uT.value = time; curtainMat.uniforms.uT.value = time; cardMat.uniforms.uT.value = time; compMat.uniforms.uT.value = time;
     if (!window.__freeze) {
       if (anim) { anim.t = Math.min(1, anim.t + dt / anim.dur); anim.step(anim.t); if (anim.t >= 1) { const e = anim.end; anim = null; e && e(); } }
@@ -611,6 +693,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       if (fly.k0 !== fly.k1) camera.position.y += Math.sin(k * Math.PI) * 2.5;
       controls.target.lerpVectors(fly.t0, fly.t1, k); camera.fov = lerp(fly.f0, fly.f1, k); camera.updateProjectionMatrix();
       if (fly.k0 !== fly.k1) setCut(lerp(fly.k0, fly.k1, sstep(fly.k1 > fly.k0 ? 0 : 0.35, fly.k1 > fly.k0 ? 0.6 : 0.95, k)));
+      if (!controls.enabled) camera.lookAt(controls.target);      // gliding into the walk: no orbit controls to aim the camera
       if (fly.t >= 1) { const d = fly.done; fly = null; d && d(); }
     }
     if (!portalRunning && !window.__freeze) {
@@ -663,11 +746,12 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     // no camera move and no zoom: we stand where the portal let us out, looking into the dollhouse while the old lab prints itself
     controls.enabled = false; view = 'doll'; setCut(1);
     camera.position.copy(PORTAL.anchor); controls.target.copy(VIEWS.doll.t); camera.fov = VIEWS.doll.fov; camera.updateProjectionMatrix(); camera.lookAt(VIEWS.doll.t);
-    await Promise.all([labs.old.mesh.initialized, labs.old.ready]);
+    await Promise.all([labs.old.mesh.initialized, labs.old.ready, studentP, gridP]);
+    if (await studentP) { W.ST = await studentP; W.grid = await gridP; startWalk(true); }   // you are the student, just through the portal
     fluid = 1; liveSim = true; sim.reset(); sim.drop(0.5, 0.5, 0.06, 1.6);
     const cv = renderer.domElement; cv.style.transition = 'opacity .55s ease'; requestAnimationFrame(() => { cv.style.opacity = 1; });
     setTimeout(() => { root.style.background = '#080807'; }, 700);
-    assemble(labs.old, () => { applyLimits(VIEWS.doll); controls.enabled = true; ui.classList.remove('off'); refreshButtons(); });
+    assemble(labs.old, () => { applyLimits(VIEWS.doll); controls.enabled = !W.on; ui.classList.remove('off'); refreshButtons(); });
   } else {
     requestAnimationFrame(() => { root.style.opacity = 1; });
     await Promise.all([labs.old.mesh.initialized, labs.old.ready]);
@@ -679,6 +763,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     snapTo: (name) => { fly = null; phase = 'studio'; const v = VIEWS[name]; view = name; camera.position.copy(v.p); controls.target.copy(v.t); camera.fov = v.fov; camera.updateProjectionMatrix(); applyLimits(v); setCut(name === 'inside' ? 0 : 1); controls.enabled = true; },
     goView, transform, assemble, labs, portalState, PT, setBuild, setSweep, setCut, camera, controls, tick, draw, frontCam, card, tracks, sim, curtain,
     step: (k) => { if (anim) { anim.t = k; anim.step(k); } },
+    walker: () => W.ST ? { x: +W.pos.x.toFixed(2), z: +W.pos.z.toFixed(2), on: W.on, view } : null, walkerAim: y => { W.camYaw = y; },
     get anim() { return anim; }, get fly() { return fly; }, get phase() { return phase; },
   };
   return { close };
