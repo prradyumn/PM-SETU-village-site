@@ -253,7 +253,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     for (const L of Object.values(labs)) {
       L.cutTop.position.y = lerp(ROOM.cut + 20, ROOM.h + 40, 1 - k);
       L.cutWin.scale.set(k > 0.02 ? 20 : 0.0001, 30, 30);
-      L.cutPlane.constant = lerp(ROOM.cut, ROOM.h + 40, 1 - k);
+      L.cutPlane.constant = view === 'walk' ? ROOM.h - .55 : lerp(ROOM.cut, ROOM.h + 40, 1 - k);   // walking: the ceiling stays off so the camera can look down from above
       for (const o of L.outside) o.visible = k <= 0.02;
     }
     plinth.material.opacity = k;
@@ -596,10 +596,10 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   const keyL = new THREE.DirectionalLight(0xfff1de, 1.5); keyL.position.set(-8, 6, 1.5); scene.add(keyL);
   const exitPortal = makeGlassPortal(THREE, { w: 1.7, h: 2.7 });
   exitPortal.rotation.y = -Math.PI / 2; exitPortal.position.copy(WALK.door); exitPortal.setFloor(0); scene.add(exitPortal);
-  const W = { on: false, ST: null, grid: null, pos: WALK.spawn.clone(), yaw: -Math.PI / 2, camYaw: -Math.PI / 2, pitch: .38, dist: 3.1, distT: 3.1,
-              arm: 3.1, speed: 0, keys: {}, camPos: new THREE.Vector3(), look: new THREE.Vector3(), leaving: false, dragging: false };
+  const W = { on: false, ST: null, grid: null, pos: WALK.spawn.clone(), yaw: -Math.PI / 2, camYaw: -Math.PI / 2, pitch: .8, dist: 5, distT: 5, fovT: 60,
+              arm: 3, speed: 0, keys: {}, camPos: new THREE.Vector3(), look: new THREE.Vector3(), leaving: false, dragging: false };
   const hint = document.createElement('div'); hint.className = 'lab-hint';
-  hint.innerHTML = 'W A S D walk · Shift run · drag to look · wheel: closer / further<br><b>Walk back into the portal to return to the village</b>';
+  hint.innerHTML = 'W A S D walk · Shift run · drag to look · wheel: zoom<br><b>Walk back into the portal to return to the village</b>';
   ui.appendChild(hint);
   const solid = (x, z) => {                       // the student's 0.22 m footprint against walls, benches and machines
     if (x < ROOM.x0 + .35 || x > ROOM.x1 - .3 || z < ROOM.z0 + .3 || z > ROOM.z1 - .3) return true;
@@ -611,39 +611,37 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     }
     return false;
   };
-  // The follow camera hangs on an arm behind and above the student. A wall behind them shortens the arm and the lost length
-  // becomes height, so backing into a corner gives a look down over their shoulder instead of a close-up of the back of the head.
-  // It never drops below 1.8 m, so benches and machines (all under 1.6 m) never come between it and the student.
+  // The follow camera looks down on the student from just under the ceiling, about 50 degrees, like a strategy-game camera:
+  // you always see the whole student and the floor around them, and it can't get near their head. It stays inside the
+  // room's walls: one behind the student swings it round to the open side, and dragging it into a wall slides along it.
+  const CAM_Y = ROOM.h - .8;                        // 3.4 m: under the tube lights (the ceiling above is clipped in walk view)
   const inRoom = (x, z) => x > ROOM.x0 + .3 && x < ROOM.x1 - .3 && z > ROOM.z0 + .3 && z < ROOM.z1 - .3;
-  function armReach(yaw = W.camYaw) {             // how far the arm can reach behind the student before a wall
-    const ox = -Math.sin(yaw), oz = -Math.cos(yaw), hor = Math.cos(W.pitch);
-    for (let t = .2; t <= W.dist; t += .05) if (!inRoom(W.pos.x + ox * hor * t, W.pos.z + oz * hor * t)) return Math.max(.2, t - .1);
-    return W.dist;
+  const armLen = () => Math.min(W.dist, (CAM_Y - 1.45) / Math.sin(W.pitch));   // as far back as the ceiling allows
+  function armReach(yaw = W.camYaw) {               // how far the arm can reach behind the student before a wall
+    const ox = -Math.sin(yaw), oz = -Math.cos(yaw), hor = Math.cos(W.pitch), L = armLen();
+    for (let t = .2; t <= L; t += .05) if (!inRoom(W.pos.x + ox * hor * t, W.pos.z + oz * hor * t)) return Math.max(.2, t - .1);
+    return L;
   }
-  // The camera keeps at least ARM_MIN of open floor behind the student. A wall in the way swings it round to the open
-  // side of the room (the room is 10 m+ across, so some direction always has room); dragging it into a wall slides along it.
-  const ARM_MIN = 1.9;
   function freeYaw(y) {
-    if (armReach(y) >= ARM_MIN) return y;
+    const need = armLen() * .92;
+    if (armReach(y) >= need) return y;
     let best = y, bestR = armReach(y);
     for (let a = .05; a <= Math.PI; a += .05) for (const sg of [1, -1]) {
-      const r = armReach(y + sg * a); if (r >= ARM_MIN) return y + sg * a; if (r > bestR) { bestR = r; best = y + sg * a; }
+      const r = armReach(y + sg * a); if (r >= need) return y + sg * a; if (r > bestR) { bestR = r; best = y + sg * a; }
     }
     return best;
   }
   function walkView(out) {
-    const head = W.look.set(W.pos.x, W.pos.y + 1.45, W.pos.z), hor = Math.cos(W.pitch) * W.arm;
-    const lift = Math.min(.8, (W.dist - W.arm) * .35);
-    out.set(head.x - Math.sin(W.camYaw) * hor, head.y + Math.sin(W.pitch) * W.arm + lift, head.z - Math.cos(W.camYaw) * hor);
-    out.y = Math.min(ROOM.h - .9, Math.max(1.8, out.y));        // under the fans and tube lights
+    const head = W.look.set(W.pos.x, W.pos.y + 1.2, W.pos.z), hor = Math.cos(W.pitch) * W.arm;
+    out.set(head.x - Math.sin(W.camYaw) * hor, Math.min(CAM_Y, 1.45 + Math.sin(W.pitch) * W.arm), head.z - Math.cos(W.camYaw) * hor);
     return out;
   }
   function startWalk(instant) {
     if (!W.ST) return;
     view = 'walk'; controls.enabled = false; controls.autoRotate = false; refreshButtons();
     W.camYaw = W.yaw; W.camYaw = freeYaw(W.camYaw); W.arm = armReach(); const p = walkView(new THREE.Vector3());
-    if (instant) { fly = null; setCut(0); camera.position.copy(p); W.camPos.copy(p); camera.fov = 58; camera.updateProjectionMatrix(); camera.lookAt(W.look); W.on = true; return; }
-    fly = { p0: camera.position.clone(), t0: controls.target.clone(), f0: camera.fov, p1: p, t1: W.look.clone(), f1: 58, t: 0, dur: 2.4, k0: cutK, k1: 0,
+    if (instant) { fly = null; setCut(0); camera.position.copy(p); W.camPos.copy(p); camera.fov = W.fovT; camera.updateProjectionMatrix(); camera.lookAt(W.look); W.on = true; return; }
+    fly = { p0: camera.position.clone(), t0: controls.target.clone(), f0: camera.fov, p1: p, t1: W.look.clone(), f1: W.fovT, t: 0, dur: 2.4, k0: cutK, k1: 0,
             done: () => { W.camPos.copy(camera.position); W.on = true; } };
   }
   function stepWalk(dt) {
@@ -667,9 +665,10 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     // a wall behind the student: swing the camera round to the open side of the room rather than push in on them
     W.camYaw += (freeYaw(W.camYaw) - W.camYaw) * Math.min(1, dt * 5);
     W.dist += (W.distT - W.dist) * Math.min(1, dt * 6);
-    const reach = Math.max(1.3, armReach()); W.arm += (reach - W.arm) * Math.min(1, dt * (reach < W.arm ? 14 : 3));   // pull in fast, let out gently
+    const reach = armReach(); W.arm += (reach - W.arm) * Math.min(1, dt * (reach < W.arm ? 14 : 3));   // pull in fast, let out gently
     W.camPos.lerp(walkView(new THREE.Vector3()), Math.min(1, dt * 8));
     camera.position.copy(W.camPos); camera.lookAt(W.look);
+    if (Math.abs(camera.fov - W.fovT) > .05) { camera.fov += (W.fovT - camera.fov) * Math.min(1, dt * 8); camera.updateProjectionMatrix(); }
     // the portal home: brighter as you come close, and walking into it ends the visit
     const dd = Math.hypot(W.pos.x - WALK.door.x, W.pos.z - WALK.door.z);
     exitPortal.near(Math.min(1, Math.max(0, 1 - (dd - .8) / 3)));
@@ -682,9 +681,9 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     addEventListener('pointerup', () => { drag = null; W.dragging = false; });
     addEventListener('pointermove', e => { if (!drag || !W.on) return;
       const ny = W.camYaw - (e.clientX - drag.x) * .006;
-      if (armReach(ny) >= ARM_MIN || armReach(ny) >= armReach(W.camYaw)) W.camYaw = ny;   // never drag the camera into a wall
-      W.pitch = Math.min(.95, Math.max(.12, W.pitch + (e.clientY - drag.y) * .004)); drag = { x: e.clientX, y: e.clientY }; });
-    el.addEventListener('wheel', e => { if (W.on) { e.preventDefault(); W.distT = Math.min(5, Math.max(2.2, W.distT + e.deltaY * .003)); } }, { passive: false }); }
+      if (armReach(ny) >= armLen() * .92 || armReach(ny) >= armReach(W.camYaw)) W.camYaw = ny;   // never drag the camera into a wall
+      W.pitch = Math.min(1.3, Math.max(.6, W.pitch + (e.clientY - drag.y) * .004)); drag = { x: e.clientX, y: e.clientY }; });
+    el.addEventListener('wheel', e => { if (W.on) { e.preventDefault(); W.fovT = Math.min(78, Math.max(42, W.fovT + e.deltaY * .03)); } }, { passive: false }); }
   Promise.all([studentP, gridP]).then(([ST, g]) => { if (!ST) return; W.ST = ST; W.grid = g; ST.rig.visible = true; ST.rig.position.copy(W.pos); ST.rig.rotation.y = W.yaw + ST.FACE; scene.add(ST.rig); refreshButtons(); });
 
   // ---------------------------------------------------------------- buttons
