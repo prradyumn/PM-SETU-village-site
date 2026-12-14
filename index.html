@@ -50,6 +50,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { N8AOPass } from 'n8ao';
+import { makeGlassPortal } from './portal.js';
 
 const Q = new URLSearchParams(location.search);
 const RENDER = Q.has('shot');
@@ -1208,48 +1209,12 @@ let paused = false, labOpen = false, portal = null;
 const PORTAL_AT = [-71.8, -14.6, 5.6];            // Blender coords: floating just in front of the ITI main entrance
 const PORTAL_START = { xb: -71.8, yb: -5.2 };     // where the ITI button hands control to the student, facing the door
 function makePortal() {
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { uT: { value: 0 }, uPulse: { value: 0 } },
-    vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
-    // a standing sheet of water: slow caustic swirl inside, a bright meniscus at the rim, brighter as you come close (scene-linear, before the grade)
-    fragmentShader: `varying vec2 vUv; varying vec3 vN, vV; uniform float uT, uPulse;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-      void main(){
-        vec2 p = vUv * 2. - 1.; float r = length(p), a = atan(p.y, p.x);
-        float wob = .025 * sin(a * 6. + uT * 1.7) + .018 * sin(a * 11. - uT * 2.3);
-        float edge = r + wob;
-        if (edge > 1.) discard;
-        vec2 q = p * 2.2 + vec2(sin(uT * .31), cos(uT * .27));
-        float c1 = n(q * 1.7 + vec2(uT * .22, -uT * .17)), c2 = n(q * 3.1 - vec2(uT * .35, uT * .12) + c1);
-        float caustic = pow(1. - abs(c1 - c2), 6.);
-        float swirl = .5 + .5 * sin(a * 3. - r * 7. + uT * 1.4 + c1 * 3.);
-        float rim = smoothstep(.83, .985, edge) * (1. - smoothstep(.985, 1., edge));
-        float fres = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.);
-        float body = (.10 + .16 * swirl + .55 * caustic) * smoothstep(1., .55, edge);
-        vec3 deep = vec3(.16, .52, .78), lit = vec3(.85, .97, 1.05), warm = vec3(1.2, .78, .42);
-        vec3 c = mix(deep, lit, caustic) * body * (1. + uPulse * 1.6) + mix(lit, warm, .35 + .25 * sin(a * 2. + uT)) * rim * (2.4 + 1.6 * uPulse) + lit * fres * .25;
-        gl_FragColor = vec4(c, 1.);
-      }`,
-  });
-  const g = new THREE.Group(); g.name = 'ITI portal';
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 96), mat); disc.scale.y = 1.45; disc.renderOrder = 4; g.add(disc);
-  // its light pooled on the paving
-  const poolM = new THREE.MeshBasicMaterial({ color: new THREE.Color(.55, .85, 1.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })() });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.2), poolM); pool.rotation.x = -PI / 2; pool.renderOrder = 3; g.add(pool);
+  const g = makeGlassPortal(THREE, { envMap });
   g.position.copy(toThree(...PORTAL_AT));
-  const floor = Math.max(groundAt(PORTAL_AT[0], PORTAL_AT[1]), window.__v.campusGrid ? window.__v.campusGrid.floorAt(PORTAL_AT[0], PORTAL_AT[1]) : -1e3);
-  pool.position.y = floor - g.position.y + .03;
-  scene.add(g);
-  let pulse = 0, want = 0;
-  return Object.assign(g, {
-    near(k) { want = k; },
-    tick(dt) { mat.uniforms.uT.value += dt; pulse += (want - pulse) * Math.min(1, dt * 4); want = 0; mat.uniforms.uPulse.value = pulse;
-               disc.position.y = .06 * Math.sin(mat.uniforms.uT.value * .9); poolM.opacity = .7 + .3 * pulse; },
-    hit: disc,
-  });
+  g.setFloor(Math.max(groundAt(PORTAL_AT[0], PORTAL_AT[1]), window.__v.campusGrid ? window.__v.campusGrid.floorAt(PORTAL_AT[0], PORTAL_AT[1]) : -1e3));
+  // frosted glass needs one extra, smaller render of what's behind it, and only while the portal is in view
+  if ('transmissionResolutionScale' in renderer) renderer.transmissionResolutionScale = .5;
+  scene.add(g); return g;
 }
 // the veil: the portal's own light closing over the view as you pass through the liquid (lab.js opens inside the same light)
 const veil = document.createElement('div');

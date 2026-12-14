@@ -9,7 +9,7 @@ import sharp from 'sharp'; import { MeshoptEncoder } from 'meshoptimizer';
 const run = promisify(execFile);
 const ROOT = path.resolve(import.meta.dirname, '..'), SRC = path.join(ROOT, 'source');
 const out = (...p) => { const f = path.join(ROOT, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
-const steps = process.argv.slice(2).length ? process.argv.slice(2) : ['world', 'sky', 'tex', 'lab', 'splats', 'campus', 'player'];
+const steps = process.argv.slice(2).length ? process.argv.slice(2) : ['world', 'sky', 'tex', 'lab', 'splats', 'campus', 'player', 'labwalk'];
 const kb = n => (n / 1024).toFixed(0) + ' KB';
 const size = f => fs.statSync(f).size;
 
@@ -280,5 +280,40 @@ async function buildPlayer() {
   console.log('student', kb(glb.length), '->', kb(size(f)));
 }
 
-const S = { world: buildWorld, sky: buildSky, tex: buildTex, lab: buildLab, splats: buildSplats, campus: buildCampus, player: buildPlayer };
+// ---------------------------------------------------------------- lab floor plans for the walking student: 10 cm cells, 1 = something
+// between 0.15 m and 1.6 m stands there (benches, machines, walls). One bit per cell, base64, both rooms in lab/mesh/walk.json.
+async function buildLabWalk() {
+  const { io } = await gltfIO();
+  const { MeshoptDecoder } = await import('meshoptimizer'); await MeshoptDecoder.ready;
+  io.registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const G = { cell: 0.1, x0: -6.6, z0: -5.6, w: 132, h: 112 }, outJ = { ...G };
+  for (const room of ['before', 'after']) {
+    const doc = await io.readBinary(new Uint8Array(zlib.gunzipSync(fs.readFileSync(out('lab', 'mesh', room + '.bin')))));
+    const occ = new Uint8Array(G.w * G.h), v = [0, 0, 0];
+    for (const node of doc.getRoot().listNodes()) {
+      const mesh = node.getMesh(); if (!mesh) continue; const M = node.getWorldMatrix();
+      for (const p of mesh.listPrimitives()) {
+        const pos = p.getAttribute('POSITION'), idx = p.getIndices(), n = idx ? idx.getCount() : pos.getCount();
+        const get = i => { pos.getElement(i, v); const [x, y, z] = v; return [M[0]*x+M[4]*y+M[8]*z+M[12], M[1]*x+M[5]*y+M[9]*z+M[13], M[2]*x+M[6]*y+M[10]*z+M[14]]; };
+        for (let t = 0; t < n; t += 3) {
+          const a = get(idx ? idx.getScalar(t) : t), b = get(idx ? idx.getScalar(t + 1) : t + 1), c = get(idx ? idx.getScalar(t + 2) : t + 2);
+          if (Math.max(a[1], b[1], c[1]) < 0.15 || Math.min(a[1], b[1], c[1]) > 1.6) continue;
+          const steps = Math.ceil(Math.max(Math.hypot(a[0]-b[0], a[2]-b[2]), Math.hypot(a[0]-c[0], a[2]-c[2]), Math.hypot(b[0]-c[0], b[2]-c[2]), Math.abs(a[1]-b[1]) + Math.abs(a[1]-c[1])) / 0.04) + 1;
+          for (let u = 0; u <= steps; u++) for (let w = 0; w + u <= steps; w++) {
+            const s = u / steps, r = w / steps, q = [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * s + (c[k] - a[k]) * r);
+            if (q[1] < 0.15 || q[1] > 1.6) continue;
+            const i = Math.floor((q[0] - G.x0) / G.cell), j = Math.floor((q[2] - G.z0) / G.cell);
+            if (i >= 0 && j >= 0 && i < G.w && j < G.h) occ[j * G.w + i] = 1;
+          }
+        }
+      }
+    }
+    const bits = new Uint8Array(Math.ceil(occ.length / 8)); occ.forEach((o, k) => { if (o) bits[k >> 3] |= 1 << (k & 7); });
+    outJ[room] = Buffer.from(bits).toString('base64');
+    console.log('lab walk', room, occ.reduce((a, b) => a + b, 0), 'blocked cells of', occ.length);
+  }
+  fs.writeFileSync(out('lab', 'mesh', 'walk.json'), JSON.stringify(outJ));
+}
+
+const S = { world: buildWorld, sky: buildSky, tex: buildTex, lab: buildLab, splats: buildSplats, campus: buildCampus, player: buildPlayer, labwalk: buildLabWalk };
 for (const s of steps) { const t = Date.now(); await S[s](); console.log(`-- ${s} done in ${((Date.now() - t) / 1000).toFixed(1)}s`); }

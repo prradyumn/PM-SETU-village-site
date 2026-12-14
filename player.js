@@ -3,6 +3,7 @@
 // Walk into the liquid portal at the ITI main entrance to drop into the lab.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { loadStudent } from './student.js';
 
 export async function installPlayer(v) {
   const { THREE, scene, camera, orbit, toThree, renderer } = v;
@@ -11,21 +12,8 @@ export async function installPlayer(v) {
   const wallHit = (xb, yb) => { const cg = v.campusGrid; if (!cg) return false;
     for (const [dx, dy] of [[0, 0], [.28, 0], [-.28, 0], [0, .28], [0, -.28]]) if (cg.wallAt(xb + dx, yb + dy)) return true; return false; };
 
-  // ---- load the rigged student: gzip'd GLB with meshopt geometry (tools/build.mjs); works whether or not the host already un-gzipped it
-  const r = await fetch(new URL('./player/student.bin', import.meta.url)); if (!r.ok) throw new Error('student ' + r.status);
-  let buf = new Uint8Array(await r.arrayBuffer());
-  if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf.buffer, '');
-
-  const model = gltf.scene;
-  const box = new THREE.Box3().setFromObject(model), h = box.max.y - box.min.y;
-  const S = 1.72 / (h || 1.72);
-  model.scale.setScalar(S); model.position.y = -box.min.y * S;
-  model.traverse(o => {
-    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-      const m = o.material; if (m) { m.envMapIntensity = 0.85; if (m.map) m.map.anisotropy = 8; } }
-  });
-  const rig = new THREE.Group(); rig.add(model); rig.visible = false; scene.add(rig);
+  const ST = await loadStudent({ THREE, GLTFLoader, MeshoptDecoder });
+  const { rig, model, FACE } = ST; scene.add(rig);
   // soft contact shadow + a camera-side fill and a cool rim so he never turns into a silhouette in shade
   const blobC = document.createElement('canvas'); blobC.width = blobC.height = 64;
   { const g = blobC.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
@@ -33,57 +21,6 @@ export async function installPlayer(v) {
   blob.rotation.x = -Math.PI / 2; blob.renderOrder = 2; blob.visible = false; scene.add(blob);
   const fill = new THREE.PointLight(0xfff1df, 0, 7, 2), rim = new THREE.DirectionalLight(0xbfdcff, 0);
   rig.add(fill); fill.position.set(0, 1.6, 0); scene.add(rim); scene.add(rim.target);
-  model.traverse(o => { if (o.isMesh && o.material) o.material.onBeforeCompile = sh => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fr=pow(1.-clamp(dot(normalize(vViewPosition),-normal)*-1.,0.,1.),3.);\ntotalEmissiveRadiance+=vec3(.55,.68,.85)*fr*.10;'); }; });
-  const FACE = -Math.PI / 2;   // the model looks down its own +X
-
-  const mixer = new THREE.AnimationMixer(model);
-  const idleA = gltf.animations[0] ? mixer.clipAction(gltf.animations[0]) : null;
-  if (idleA) idleA.play();
-  // Mixamo walk (motion capture), remapped onto the student's own rest pose
-  let walkA = null, armsA = null;
-  try {
-    const wj = await (await fetch(new URL('./player/walk.json', import.meta.url))).json();
-    // world-space retarget: each bone's rotation away from its rest pose (X Bot, facing +Z) is re-applied
-    // to the student's own rest pose (facing +X), so differing bone axes don't twist the limbs
-    const src = THREE.AnimationClip.parse(wj.clip), Q = THREE.Quaternion;
-    model.updateMatrixWorld(true);
-    const C = new Q().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), Ci = C.clone().invert(), root = new Q().fromArray(wj.restW.__root);
-    const interp = {}; for (const t of src.tracks) interp[t.name.split('.')[0]] = t.createInterpolant();
-    const times = src.tracks[0].times, n = times.length, tb = {}, Wt = {}, WsI = {}, out = {};
-    for (const bn of wj.order) { WsI[bn] = new Q().fromArray(wj.restW[bn]).invert(); const o = model.getObjectByName(bn);
-      if (o) { tb[bn] = o; Wt[bn] = o.getWorldQuaternion(new Q()); out[bn] = new Float32Array(n * 4); } }
-    const As = {}, At = {};
-    for (let i = 0; i < n; i++) for (const bn of wj.order) {
-      const pn = wj.parent[bn];
-      const ql = interp[bn] ? new Q().fromArray(interp[bn].evaluate(times[i])).normalize() : new Q().fromArray(wj.rest[bn]);
-      As[bn] = (pn ? As[pn].clone() : root.clone()).multiply(ql);
-      if (!tb[bn]) continue;
-      At[bn] = C.clone().multiply(As[bn].clone().multiply(WsI[bn])).multiply(Ci).multiply(Wt[bn]);
-      const pw = pn && At[pn] ? At[pn] : tb[bn].parent.getWorldQuaternion(new Q());
-      pw.clone().invert().multiply(At[bn]).toArray(out[bn], i * 4);
-    }
-    const isArm = bn => /Shoulder|Arm|Hand/.test(bn);
-    const clip = new THREE.AnimationClip('walk', src.duration, Object.entries(out).filter(([bn]) => !isArm(bn)).map(([bn, v]) => new THREE.QuaternionKeyframeTrack(bn + '.quaternion', times, v)));
-    // the student's own idle keeps driving the arms at full weight; a gentle swing is layered on top
-    if (gltf.animations[0]) { const ac = gltf.animations[0].clone(); ac.name = 'arms'; ac.tracks = ac.tracks.filter(t => isArm(t.name.split('.')[0])); armsA = mixer.clipAction(ac); armsA.play(); }
-    walkA = mixer.clipAction(clip); walkA.play(); walkA.setEffectiveWeight(0);
-  } catch (e) { console.warn('walk clip unavailable, using procedural gait', e); }
-  const bone = n => model.getObjectByName('mixamorig' + n) || model.getObjectByName('mixamorig:' + n);
-  const B = Object.fromEntries(['Hips', 'Spine', 'Spine1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot',
-    'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'Head'].map(n => [n, bone(n)]));
-  const hip0 = B.Hips ? B.Hips.position.clone() : null;
-
-  // rotate a bone about an axis given in the rig's own space (independent of how the skeleton is oriented)
-  const _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _ax = new THREE.Vector3();
-  function swing(b, axis, a) {
-    if (!b || !a) return;
-    rig.getWorldQuaternion(_qr); _ax.copy(axis).applyQuaternion(_qr);
-    b.parent.getWorldQuaternion(_qp);
-    _qw.setFromAxisAngle(_ax, a);
-    b.quaternion.premultiply(_qp.clone().invert().multiply(_qw).multiply(_qp));
-  }
-  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Zax = new THREE.Vector3(0, 0, 1);
 
   // ---- the liquid portal at the ITI main door lives in the village (index.html, v.portal); the student only walks into it
   const door = v.portal.position.clone();
@@ -196,24 +133,7 @@ export async function installPlayer(v) {
     fill.position.set(-Math.sin(camYaw - yaw - FACE) * 1.6, 1.7, -Math.cos(camYaw - yaw - FACE) * 1.6);
     rim.position.set(pos.x + Math.sin(camYaw) * 6, pos.y + 4, pos.z + Math.cos(camYaw) * 6); rim.target.position.copy(pos);
 
-    // animation: idle clip underneath, procedural gait on top
-    const w = Math.min(1, speedS / 1.6), run = THREE.MathUtils.clamp((speedS - 1.6) / 2.8, 0, 1);
-    if (walkA) {
-      walkA.setEffectiveWeight(grounded ? w : w * 0.4); if (idleA) idleA.setEffectiveWeight(1 - w);
-      walkA.timeScale = Math.max(0.6, speedS / 1.45) * (1 - 0.35 * run);
-    }
-    mixer.update(dt);
-    phase += dt * (speedS > 0.05 ? 2.2 + speedS * 0.95 : 0);
-    
-    const amp = (walkA ? 0.3 + 0.25 * run : 0.42 + 0.28 * run) * w, air = grounded ? 0 : 1, wp = walkA ? walkA.time / walkA.getClip().duration * 2 : phase;
-    const s = Math.sin(wp * Math.PI), c = Math.cos(wp * Math.PI);
-    swing(B.LeftUpLeg, Zax, (walkA ? 0 : s * amp) + air * 0.55);   swing(B.RightUpLeg, Zax, (walkA ? 0 : -s * amp) + air * 0.15);
-    swing(B.LeftLeg, Zax, -((walkA ? 0 : Math.max(0, c) * (0.55 + 0.5 * run) * w) + air * 0.9 + land * 0.5));
-    swing(B.RightLeg, Zax, -((walkA ? 0 : Math.max(0, -c) * (0.55 + 0.5 * run) * w) + air * 0.35 + land * 0.5));
-    swing(B.LeftArm, Zax, -s * amp * 0.75 + air * 0.5);  swing(B.RightArm, Zax, s * amp * 0.75 + air * 0.5);
-    swing(B.LeftForeArm, Zax, (walkA ? 0 : 0.85) * run * w); swing(B.RightForeArm, Zax, (walkA ? 0 : 0.85) * run * w);
-    swing(B.Spine, Zax, -((0.05 + 0.16 * run) * w + land * 0.2)); swing(B.Spine1, Y, -s * 0.08 * w);
-    if (B.Hips && hip0 && !walkA) { B.Hips.position.y = hip0.y - (Math.abs(c) * 0.035 * w + land * 0.12) / S; }
+    ST.animate(dt, speedS, grounded, land);
 
     // portal pulse + trigger: walking into the liquid is what takes you through
     const dp = Math.hypot(pos.x - door.x, pos.z - door.z);
