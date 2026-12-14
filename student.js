@@ -62,6 +62,16 @@ export async function loadStudent({ THREE, GLTFLoader, MeshoptDecoder }) {
   const B = Object.fromEntries(['Hips', 'Spine', 'Spine1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot',
     'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'Head'].map(n => [n, bone(n)]));
   const hip0 = B.Hips ? B.Hips.position.clone() : null;
+  // the walk clip's own ground speed, from how far a foot travels back under the hips in one cycle (two steps a cycle):
+  // playing the clip at speed / NAT keeps the planted foot still on the ground instead of skating
+  let NAT = 1.45;
+  if (walkA && B.LeftFoot) {
+    const w0 = idleA ? idleA.getEffectiveWeight() : 0; if (idleA) idleA.setEffectiveWeight(0); walkA.setEffectiveWeight(1);
+    const d = walkA.getClip().duration, p = new THREE.Vector3(); let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < 32; i++) { mixer.setTime(d * i / 32); rig.updateMatrixWorld(true); B.LeftFoot.getWorldPosition(p); rig.worldToLocal(p); lo = Math.min(lo, p.x); hi = Math.max(hi, p.x); }
+    mixer.setTime(0); walkA.setEffectiveWeight(0); if (idleA) idleA.setEffectiveWeight(w0 || 1);
+    if (hi > lo) NAT = clamp(2 * (hi - lo) / d, .9, 2.2);
+  }
 
   // rotate a bone about an axis given in the rig's own space (independent of how the skeleton is oriented)
   const _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _ax = new THREE.Vector3();
@@ -73,14 +83,23 @@ export async function loadStudent({ THREE, GLTFLoader, MeshoptDecoder }) {
     b.quaternion.premultiply(_qp.clone().invert().multiply(_qw).multiply(_qp));
   }
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Zax = new THREE.Vector3(0, 0, 1);
-  let phase = 0;
+  let phase = 0, prevSpeed = 0, accel = 0, prevYaw = null, turn = 0, still = 0, headA = 0, glance = null;
+  const look = { at: null };                       // set look.at to a world point and the student turns their head to it
+  const _lp = new THREE.Vector3();
   // speedS m/s along the ground; grounded / land (0..1 landing squash) from the caller's physics
   function animate(dt, speedS, grounded = true, land = 0) {
+    // body language, all layered on the animation and never touching movement: a lean into turns and when speeding up
+    // or slowing down, a head that turns to what you walk up to, and small fidgets when you stand still
+    const k = Math.min(1, dt * 6);
+    accel += (clamp((speedS - prevSpeed) / Math.max(dt, 1e-3), -6, 6) - accel) * k; prevSpeed = speedS;
+    const yawNow = rig.rotation.y; let dy = prevYaw === null ? 0 : yawNow - prevYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); prevYaw = yawNow;
+    turn += (clamp(dy / Math.max(dt, 1e-3), -4, 4) - turn) * k;
+    still = speedS < .05 ? still + dt : 0;
     // animation: idle clip underneath, procedural gait on top
     const w = Math.min(1, speedS / 1.6), run = clamp((speedS - 1.6) / 2.8, 0, 1);
     if (walkA) {
       walkA.setEffectiveWeight(grounded ? w : w * 0.4); if (idleA) idleA.setEffectiveWeight(1 - w);
-      walkA.timeScale = Math.max(0.6, speedS / 1.45) * (1 - 0.35 * run);
+      walkA.timeScale = Math.max(0.6, speedS / NAT) * (1 - 0.35 * run);   // running: longer strides, not just faster ones
     }
     mixer.update(dt);
     phase += dt * (speedS > 0.05 ? 2.2 + speedS * 0.95 : 0);
@@ -94,6 +113,18 @@ export async function loadStudent({ THREE, GLTFLoader, MeshoptDecoder }) {
     swing(B.LeftForeArm, Zax, (walkA ? 0 : 0.85) * run * w); swing(B.RightForeArm, Zax, (walkA ? 0 : 0.85) * run * w);
     swing(B.Spine, Zax, -((0.05 + 0.16 * run) * w + land * 0.2)); swing(B.Spine1, Y, -s * 0.08 * w);
     if (B.Hips && hip0 && !walkA) { B.Hips.position.y = hip0.y - (Math.abs(c) * 0.035 * w + land * 0.12) / S; }
+    swing(B.Spine, Zax, -clamp(accel * .022, -.07, .09));                        // lean forward speeding up, back slowing down
+    swing(B.Spine, X, clamp(-turn * Math.min(1, speedS / 1.6) * .05, -.1, .1));   // and into the turn
+    // head: towards look.at if it's in front of them, else an occasional glance around after standing a few seconds
+    let want = 0;
+    if (look.at) { _lp.copy(look.at); rig.worldToLocal(_lp); const a = Math.atan2(-_lp.z, _lp.x); if (Math.abs(a) < 1.9) want = clamp(a, -.95, .95); }
+    else if (still > 3) {
+      if (!glance && Math.random() < dt * .25) glance = { t: 0, d: 2.4 + Math.random(), a: (Math.random() < .5 ? -1 : 1) * (.35 + Math.random() * .35) };
+    }
+    if (glance) { glance.t += dt; want = glance.a * Math.sin(Math.PI * Math.min(1, glance.t / glance.d)); if (glance.t >= glance.d || speedS > .05 || look.at) glance = null; }
+    headA += (want - headA) * Math.min(1, dt * 4);
+    swing(B.Spine1, Y, headA * .3); swing(B.Head, Y, headA * .7);
+    if (still > 1.5) swing(B.Hips, X, Math.sin(still * .55) * .02 * Math.min(1, still - 1.5));   // weight shifting foot to foot
   }
-  return { rig, model, FACE, animate, S, fill: uFill };
+  return { rig, model, FACE, animate, S, fill: uFill, look, NAT };
 }

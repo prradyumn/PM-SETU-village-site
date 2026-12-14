@@ -79,12 +79,14 @@ export function install(v = window.__v) {
   let lastWater=-1000;
   river.onBeforeRender=function(...args){
     const now=performance.now(), moved=eye.distanceToSquared(camera.position)>.0004 || rotation.angleTo(camera.quaternion)>.001;
-    if(!flags.reflectionCache || moved || now-lastWater>2500){
+    // while you play the camera is close and always moving: half-rate reflections, hidden by the ripples
+    if((!flags.reflectionCache || moved || now-lastWater>2500) && !(v.play?.active && (++waterFrame&1))){
       // far crop cards never show in the river: skip them in the reflection render
       const skip=scene.children.filter(o=>o.userData.noReflect&&o.visible);skip.forEach(o=>o.visible=false);
       reflect.apply(this,args);skip.forEach(o=>o.visible=true);eye.copy(camera.position);rotation.copy(camera.quaternion);lastWater=now;
     }
   };
+  let waterFrame=0;
   const sound=ambience(v);
   function configure(){
     const scale=query.has('render')?1:scales[tier];renderer.setPixelRatio(scale);composer.setPixelRatio(scale);composer.setSize(innerWidth,innerHeight);
@@ -108,6 +110,7 @@ export function install(v = window.__v) {
   // ProMotion) is the fastest rate ever sustained, snapped up to a standard rate: running at the cap is not "slow", so a
   // 30 fps-capped Mac keeps full resolution. Too slow for 2 windows: one tier down. Comfortably at the cap for a while: one
   // tier back up (5 s, then longer after each time that tier proved too heavy; twice too heavy and it stays down).
+  const lastCam=new THREE.Matrix4();let shadowFrame=0;
   const RATES=[30,60,75,90,120,144,165,240];
   let elapsed=0,frames=0,slow=0,good=0,settle=1600,best=0;
   const failed=new Array(scales.length).fill(0);
@@ -115,8 +118,13 @@ export function install(v = window.__v) {
   function tick(dt,focus,extent){
     const ms=performance.now();
     dustMaterial.uniforms.uTime.value+=dt;
+    sound.tick(dt);
     // while you play, the student's own shadow moves and animates: redraw every frame then (the cache is for the still village)
-    const dirty=!flags.shadowCache || v.play?.active || cachedFocus.distanceToSquared(focus)>.36 || extent!==cachedExtent;
+    // while you play the student's shadow moves: redraw every frame when they or the camera move, 15 times a second when
+    // they stand still (the idle animation), and not at all for a still village
+    const P=v.play,camMoved=!lastCam.equals(camera.matrixWorld);lastCam.copy(camera.matrixWorld);
+    const playDirty=P?.active && (P.speed>.02 || camMoved || (++shadowFrame&3)===0);
+    const dirty=!flags.shadowCache || playDirty || cachedFocus.distanceToSquared(focus)>.36 || extent!==cachedExtent;
     renderer.shadowMap.autoUpdate=false;
     if(dirty)renderer.shadowMap.needsUpdate=true;          // never clear a redraw someone else asked for
     if(!sunL)for(const mesh of shadowModels)mesh.visible=dirty;
@@ -138,19 +146,23 @@ export function install(v = window.__v) {
   configure();addEventListener('resize',configure);
   // the village frees its shadow map while the lab is open: redraw it on the next tick
   function invalidate(){cachedExtent=0;cachedFocus.set(Infinity,0,0);}
-  return {flags,set,tick,invalidate,refresh:configure,get tier(){return tier},get cap(){return refresh()}};
+  return {flags,set,tick,invalidate,refresh:configure,sound,get tier(){return tier},get cap(){return refresh()}};
 }
 
 function ambience(v){
-  let context, master, water, enabled=true, muted=false, timer=0, phrases=0;
+  // Procedural sound: one looped noise bed shaped into river, wind, a market murmur on the main street and the lab's mains
+  // hum, mixed by where you are; birdsong phrases outdoors; footsteps under the student (dirt outside, concrete in the lab).
+  let context, master, noise, water, air, market, hum, motor, enabled=true, muted=false, timer=0, phrases=0, zone='village', labMode='old';
+  const ear=new v.THREE.Vector3();
   try{muted=localStorage.getItem('pm-setu-muted')==='1'}catch{}
   const button=document.createElement('button');button.type='button';
   v.effects.ui.append(button);
+  const audible=()=>enabled && !muted && !document.hidden;
   function update(){
     button.hidden=!enabled;button.textContent=muted?'Sound off':'Sound on';
     button.setAttribute('aria-label',muted?'Unmute village ambience':'Mute village ambience');
     button.setAttribute('aria-pressed',String(!muted));
-    if(master)master.gain.setTargetAtTime(enabled && !muted && !document.hidden ? .18 : 0,context.currentTime,.25);
+    if(master)master.gain.setTargetAtTime(audible() ? .18 : 0,context.currentTime,.25);
   }
   function tone(freq,end,when,duration,level){
     const osc=context.createOscillator(),env=context.createGain();
@@ -160,32 +172,78 @@ function ambience(v){
     osc.connect(env).connect(master);osc.start(when);osc.stop(when+duration+.02);
     osc.onended=()=>{osc.disconnect();env.disconnect()};
   }
+  // where the ear is: the student while you play, otherwise the camera (Blender x = three x, Blender y = -three z)
+  const listener=()=>v.play?.active&&v.play.pos?ear.copy(v.play.pos):ear.copy(v.camera.position);
+  const toStreet=(x,y)=>{const t=Math.min(1,Math.max(0,(y+62)/72));return Math.hypot(x+10.5,y-(-62+72*t));};   // main street: x -10.5, y -62..10
+  function mix(){
+    if(!context)return;
+    const t=context.currentTime,inLab=zone==='lab',p=listener(),bx=p.x,by=-p.z;
+    water.gain.setTargetAtTime(inLab?0:.22+.66*Math.exp(-Math.abs(bx-65)/32),t,.9);
+    air.gain.setTargetAtTime(inLab?.02:.28,t,.6);
+    market.gain.setTargetAtTime(inLab?0:.55*Math.exp(-toStreet(bx,by)/22)*Math.min(1,Math.max(0,(40-p.y)/30)),t,.8);
+    hum.gain.setTargetAtTime(inLab?(labMode==='new'?.05:.09):0,t,.5);
+    motor.gain.setTargetAtTime(inLab?(labMode==='new'?.07:.16):0,t,.5);
+  }
   function phrase(){
-    if(context?.state==='running' && enabled && !muted && !document.hidden){
+    if(context?.state==='running' && audible() && zone==='village'){
       const t=context.currentTime;
-      water.gain.setTargetAtTime(.22+.66*Math.exp(-Math.abs(v.camera.position.x-65)/32),t,.9);
       tone(1980,2710,t+.02,.15,.072);tone(2480,1850,t+.24,.18,.049);
       if(++phrases%6===0)for(const [f,g,d] of [[328,.064,3.4],[797,.024,2.2],[1315,.015,1.4]])tone(f,f*.998,t+1,d,g);
+      // a cycle bell or a vendor's call now and then on the main street
+      const p=listener();if(Math.exp(-toStreet(p.x,-p.z)/22)>.3&&Math.random()<.5){const b=t+.4+Math.random()*1.5;tone(2093,2080,b,.9,.03);tone(2093,2080,b+.16,.9,.022);}
     }
     timer=setTimeout(phrase,3700+Math.random()*4100);
+  }
+  function footstep(surface,level=1){
+    if(!context||context.state!=='running'||!audible())return;
+    const t=context.currentTime,src=context.createBufferSource(),f=context.createBiquadFilter(),g=context.createGain();
+    src.buffer=noise;src.playbackRate.value=.9+Math.random()*.25;
+    const hard=surface==='lab';f.type='bandpass';f.frequency.value=hard?2400:900+Math.random()*300;f.Q.value=hard?1.4:.7;
+    const L=(hard?.55:.75)*level*(.8+Math.random()*.4);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(L,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+(hard?.07:.13));
+    src.connect(f).connect(g).connect(master);src.start(t,Math.random()*3,.2);src.onended=()=>{src.disconnect();f.disconnect();g.disconnect()};
   }
   async function start(){
     if(!enabled||muted)return;
     if(!context){
       context=new AudioContext();master=context.createGain();master.gain.value=0;master.connect(context.destination);
-      const len=context.sampleRate*4,buffer=context.createBuffer(1,len,context.sampleRate),data=buffer.getChannelData(0);
+      const len=context.sampleRate*4;noise=context.createBuffer(1,len,context.sampleRate);const data=noise.getChannelData(0);
       let last=0;for(let i=0;i<len;i++){last=(last+.029*(Math.random()*2-1))/1.024;data[i]=last*3.1}
-      const src=context.createBufferSource();src.buffer=buffer;src.loop=true;
+      const src=context.createBufferSource();src.buffer=noise;src.loop=true;src.start();
       const low=context.createBiquadFilter();low.type='lowpass';low.frequency.value=720;
-      water=context.createGain();water.gain.value=.4;src.connect(low).connect(water).connect(master);src.start();
+      water=context.createGain();water.gain.value=.4;src.connect(low).connect(water).connect(master);
       const wind=context.createBiquadFilter();wind.type='bandpass';wind.frequency.value=920;wind.Q.value=.45;
-      const air=context.createGain();air.gain.value=.28;src.connect(wind).connect(air).connect(master);
-      update();phrase();
+      air=context.createGain();air.gain.value=.28;src.connect(wind).connect(air).connect(master);
+      // market: voice-band noise through two formant filters, its level wandering like a crowd's
+      market=context.createGain();market.gain.value=0;
+      for(const [f,q,r] of [[520,2.2,.37],[1450,3,.23]]){
+        const bp=context.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;
+        const g=context.createGain();g.gain.value=.5;const lfo=context.createOscillator(),d=context.createGain();
+        lfo.frequency.value=r;d.gain.value=.35;lfo.connect(d).connect(g.gain);lfo.start();
+        src.connect(bp).connect(g).connect(market);
+      }
+      market.connect(master);
+      // the lab: 50 Hz mains hum with its harmonics, and a low motor rumble (belt-driven lathes in the old room)
+      hum=context.createGain();hum.gain.value=0;hum.connect(master);
+      for(const [f,a] of [[50,1],[100,.55],[150,.3]]){const o=context.createOscillator(),g=context.createGain();o.frequency.value=f;g.gain.value=a;o.connect(g).connect(hum);o.start();}
+      const rum=context.createBiquadFilter();rum.type='lowpass';rum.frequency.value=160;
+      motor=context.createGain();motor.gain.value=0;src.connect(rum).connect(motor).connect(master);
+      update();mix();phrase();
     }
     if(context.state==='suspended')await context.resume();
   }
   document.addEventListener('click',()=>{start().catch(()=>{})});
+  document.addEventListener('keydown',()=>{start().catch(()=>{})});
   button.onclick=()=>{muted=!muted;try{localStorage.setItem('pm-setu-muted',muted?'1':'0')}catch{}update()};
   document.addEventListener('visibilitychange',update);update();
-  return {enable(value){enabled=value;update()}};
+  // village footsteps: the student's stride, read from the player each frame
+  let stride=.6,mixT=0;
+  function tick(dt){
+    if(!context)return;
+    if((mixT+=dt)>.25){mixT=0;mix();}
+    const P=v.play;
+    if(zone==='village'&&P?.active&&P.grounded&&P.speed>.25){stride+=dt*(1.25+.36*P.speed);if(stride>=1){stride-=1;footstep('dirt',Math.min(1,P.speed/3));}}
+    else stride=.6;
+  }
+  return {enable(value){enabled=value;update()},tick,footstep,zone(z,m){zone=z;if(m)labMode=m;mix();}};
 }

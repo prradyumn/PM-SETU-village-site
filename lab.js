@@ -42,9 +42,15 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   if (entry === 'step') { root.style.background = GLOW; root.style.transition = 'none'; root.style.opacity = 1; }
   (host || document.body).appendChild(root);
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: !!window.__labRender });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 2));
+  // resolution tiers, chosen like the village's: full Retina while the frame rate holds the screen's refresh cap
+  const PRS = [...new Set([2, 1.6, 1.3, 1].map(k => Math.min(devicePixelRatio, mobile ? 1 : k)))];
+  const pin = new URLSearchParams(location.search).get('labtier');
+  let prTier = pin !== null ? Math.min(PRS.length - 1, +pin || 0) : 0;
+  renderer.setPixelRatio(PRS[prTier]);
+  const sound = window.__v?.aaa?.sound;              // the village's ambience: the lab hums, footsteps sound on its floor
   renderer.setSize(innerWidth, innerHeight);
   renderer.localClippingEnabled = true;
+  renderer.transmissionResolutionScale = .5;   // the exit portal's glass: half-size refraction target (three.js r171+)
   renderer.domElement.style.cssText = 'position:absolute;inset:0;display:block;width:100%;height:100%';   // CSS size, or a Retina canvas shows at 2x and only its top-left quarter is seen
   root.appendChild(renderer.domElement);
   if (entry === 'step') renderer.domElement.style.opacity = 0;
@@ -65,6 +71,17 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     .lab-bar button:disabled{opacity:.45;cursor:default}
     .lab-hint{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);padding:9px 16px;border-radius:10px;background:rgba(10,14,13,.55);backdrop-filter:blur(8px);color:#f5f0e6;font:500 13px/1.45 Inter,system-ui,sans-serif;text-align:center;pointer-events:none}
     .lab-ui{transition:opacity .8s} .lab-ui.off{opacity:0;pointer-events:none}
+    .lab-prompt{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;border-radius:999px;background:rgba(10,14,13,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16);color:#f5f0e6;font:500 13px/1 Inter,system-ui,sans-serif;cursor:pointer;transition:opacity .25s,transform .25s}
+    .lab-prompt kbd{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#f5f0e6;color:#141210;font:700 12px/1 Inter,system-ui,sans-serif}
+    .lab-prompt.hide{opacity:0;transform:translate(-50%,8px);pointer-events:none}
+    .lab-card{position:absolute;right:24px;top:50%;width:min(340px,calc(100vw - 48px));transform:translateY(-50%);padding:20px 22px;border-radius:16px;background:rgba(14,16,15,.72);backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);border:1px solid rgba(255,255,255,.14);color:#f2efe9;font:400 13.5px/1.55 Inter,system-ui,sans-serif;transition:opacity .3s,transform .3s}
+    .lab-card.hide{opacity:0;transform:translate(16px,-50%);pointer-events:none}
+    .lab-card small{display:block;font:600 11px/1 Inter,system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#ff9a3d;margin-bottom:8px}
+    .lab-card h2{margin:0 0 8px;font:600 18px/1.25 Inter,system-ui,sans-serif}
+    .lab-card p{margin:0}
+    .lab-card .next{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
+    .lab-card .next b{display:block;font:600 11px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:6px}
+    @media (max-width:700px){.lab-card{top:auto;bottom:140px;right:50%;transform:translateX(50%)}.lab-card.hide{transform:translate(50%,12px)}}
     body.render .lab-title,body.render .lab-bar{display:none}`;
   root.appendChild(css);
   const titleEl = ui.querySelector('h1'), subEl = ui.querySelector('p'), bar = ui.querySelector('.lab-bar');
@@ -133,7 +150,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   }
   // big baked textures arrive GPU-compressed (KTX2) through the village's loader; the transcoded data is re-wrapped in this
   // bundle's three.js classes (formats are plain GL enums, the same in both). Smaller ones, or no loader: plain JPG.
-  function loadTex(uri, useKtx) {
+  function loadTex(uri, useKtx, webp) {
     return texCache[uri] ||= (async () => {
       if (useKtx && ktx2) {
         try {
@@ -146,7 +163,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
           }
         } catch (e) { console.warn('ktx2 fallback', uri, e); }
       }
-      const r = await fetch(`lab/mesh/${uri}`); if (!r.ok) throw new Error(uri + ' ' + r.status);
+      const r = await fetch(`lab/mesh/${webp ? uri.replace(/\.jpg$/, '.webp') : uri}`); if (!r.ok) throw new Error(uri + ' ' + r.status);
       const img = new Image(); img.src = URL.createObjectURL(await r.blob()); await img.decode();
       const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
       return t;
@@ -157,8 +174,12 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     const glb = await fetchBin(`lab/mesh/${name}.bin`);
     const { texOf, ktx2: ktxList = [] } = glbJson(glb).extras || {};
     const uris = [...new Set(Object.values(texOf).flatMap(t => [t.map, t.emit]).filter(Boolean))];
+    // small textures with no text on them are GPU-compressed too (tools/build.mjs, same rule); a missing file falls back to JPG
+    // everything else arrives as WebP (a third of the JPG), except the window glow, which WebP makes bigger
+    const jpgOnly = new Set(Object.entries(texOf).filter(([k]) => /^window_plate/.test(k)).flatMap(([, t]) => [t.map, t.emit]));
+    for (const [k, t] of Object.entries(texOf)) if (/^(BAKED_metal|BAKED_outside|BAKED_sign_floor_arrow)/.test(k) && t.map && !ktxList.includes(t.map)) ktxList.push(t.map);
     const [tex, gltf] = await Promise.all([
-      Promise.all(uris.map(async u => [u, await loadTex(u, ktxList.includes(u))])).then(Object.fromEntries),
+      Promise.all(uris.map(async u => [u, await loadTex(u, ktxList.includes(u), !ktxList.includes(u) && !jpgOnly.has(u))])).then(Object.fromEntries),
       gltfLoader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), './'),
     ]);
     const planes = [L.clip, L.cutPlane];
@@ -235,25 +256,26 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     L.hideA.position.set(0, h + BAND + 30, 0); L.hideA.scale.set(40, 30, 40);
     L.hideB.position.set(0, h - 0.04 - 30, 0); L.hideB.scale.set(40, 30, 40);
     L.glowBox.position.set(0, h, 0); L.glowBox.scale.set(ROOM.x1 + 0.5, 0.07 * glowAmt + 0.001, ROOM.z1 + 0.5);
-    L.clip.normal.set(0, -1, 0); L.clip.constant = h;
+    L.clip.normal.set(0, -1, 0); L.clip.constant = h; L.mesh.visible = L.room.visible;
   }
   function setSweep(L, s, side, glowAmt, band = true) {   // side = +1: the room is solid where x < s (-1 mirrors it)
     const w = band ? 0.4 : 0;
     L.hideA.position.set(s + side * (w + 30), 0, 0); L.hideA.scale.set(30, 40, 40);
     L.hideB.position.set(s - side * (30 + 0.02), 0, 0); L.hideB.scale.set(30, 40, 40);
     L.glowBox.position.set(s, ROOM.h / 2, 0); L.glowBox.scale.set(0.05 * glowAmt + 0.001, ROOM.h, ROOM.z1 + 0.5);
-    L.clip.normal.set(-side, 0, 0); L.clip.constant = side * s;
+    L.clip.normal.set(-side, 0, 0); L.clip.constant = side * s; L.mesh.visible = L.room.visible;
   }
   function settle(L) {                       // finished: crisp room only, particles off
     L.hideA.position.set(0, 0, 0); L.hideA.scale.set(60, 60, 60); L.hideB.position.set(0, 0, 0); L.hideB.scale.set(60, 60, 60);
     L.glowBox.position.set(0, -50, 0); L.clip.normal.set(0, -1, 0); L.clip.constant = 1e4;
+    L.mesh.visible = false;                  // nothing of the particles shows now: stop sorting and drawing them
   }
   function setCut(k) {                       // k = 1 dollhouse (cut), 0 full room
     cutK = k;
     for (const L of Object.values(labs)) {
       L.cutTop.position.y = lerp(ROOM.cut + 20, ROOM.h + 40, 1 - k);
       L.cutWin.scale.set(k > 0.02 ? 20 : 0.0001, 30, 30);
-      L.cutPlane.constant = view === 'walk' ? ROOM.h - .55 : lerp(ROOM.cut, ROOM.h + 40, 1 - k);   // walking: the ceiling stays off so the camera can look down from above
+      L.cutPlane.constant = lerp(ROOM.cut, ROOM.h + 40, 1 - k);
       for (const o of L.outside) o.visible = k <= 0.02;
     }
     plinth.material.opacity = k;
@@ -521,7 +543,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       if (inRoom && !splashed && Math.abs(camera.position.x - s) < 0.35) { splashed = true; fluid = 1; sim.drop(0.5, 0.5, 0.06, 1.2); }
       if (k > 0.5 && titleEl.dataset.m !== (toNew ? 'n' : 'o')) { titleEl.dataset.m = toNew ? 'n' : 'o'; titleEl.textContent = toNew ? 'New ITI workshop' : 'Old ITI workshop'; titleEl.style.opacity = 1; }
     }, () => {
-      wetContact.value.y = 0; show(from, false); settle(to); curtain.visible = false; mode = toNew ? 'new' : 'old'; busy = false;
+      wetContact.value.y = 0; show(from, false); settle(to); curtain.visible = false; mode = toNew ? 'new' : 'old'; busy = false; sound?.zone('lab', mode);
       subEl.textContent = toNew ? 'Smart, safe and industry-ready: the same room after PM-SETU' : 'A well-kept conventional turner and fitter workshop today';
       refreshButtons();
     });
@@ -592,15 +614,115 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   const gridP = fetch('lab/mesh/walk.json').then(r => r.json()).then(j => {
     const dec = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)); return { ...j, old: dec(j.before), new: dec(j.after) };
   }).catch(() => null);
-  scene.add(new THREE.HemisphereLight(0xeef2ff, 0x4d463d, 1.35));        // lights only the student: the rooms are baked
+  const hemiL = new THREE.HemisphereLight(0xeef2ff, 0x4d463d, 1.35); scene.add(hemiL);   // lights only the student: the rooms are baked
   const keyL = new THREE.DirectionalLight(0xfff1de, 1.5); keyL.position.set(-8, 6, 1.5); scene.add(keyL);
   const exitPortal = makeGlassPortal(THREE, { w: 1.7, h: 2.7 });
   exitPortal.rotation.y = -Math.PI / 2; exitPortal.position.copy(WALK.door); exitPortal.setFloor(0); scene.add(exitPortal);
-  const W = { on: false, ST: null, grid: null, pos: WALK.spawn.clone(), yaw: -Math.PI / 2, camYaw: -Math.PI / 2, pitch: .8, dist: 5, distT: 5, fovT: 60,
-              arm: 3, speed: 0, keys: {}, camPos: new THREE.Vector3(), look: new THREE.Vector3(), leaving: false, dragging: false };
+  const W = { on: false, ST: null, grid: null, pos: WALK.spawn.clone(), yaw: -Math.PI / 2, camYaw: -Math.PI / 2, pitch: .3, dist: 3.4, distT: 3.4, fovT: 58, lift: 0,
+              arm: 3, speed: 0, light: 1, step: 0, keys: {}, camPos: new THREE.Vector3(), look: new THREE.Vector3(), leaving: false, dragging: false };
   const hint = document.createElement('div'); hint.className = 'lab-hint';
-  hint.innerHTML = 'W A S D walk · Shift run · drag to look · wheel: zoom<br><b>Walk back into the portal to return to the village</b>';
+  hint.innerHTML = 'W A S D walk · Shift run · drag to look · wheel: zoom · E: about a machine<br><b>Walk back into the portal to return to the village</b>';
   ui.appendChild(hint);
+
+  // ---------------------------------------------------------------- what each machine is: walk up to one and press E
+  // Boxes are the equipment's floor footprints in each room (x0, x1, z0, z1, from the baked GLBs).
+  const STATIONS = {
+    old: [[-4.4, -2.0, 1.88, 2.79, 'lathe'], [-4.4, -2.0, -.72, .19, 'lathe'], [-4.4, -2.0, -3.32, -2.41, 'lathe'],
+          [.1, 3.1, .55, 1.45, 'bench'], [.1, 3.1, -2.65, -1.75, 'bench'], [-5.78, -4.82, -4.85, -4.31, 'almirah'],
+          [-5.88, -5.67, -2.35, -1.45, 'fire'], [-2.95, -1.65, -5.0, -4.9, 'notice'], [1.22, 3.6, -5.0, -4.9, 'chalk'], [3.75, 5.05, -5.0, -4.9, 'toolboard']],
+    new: [[-4.83, -2.0, 1.0, 3.05, 'cnc'], [-4.83, -2.0, -2.2, -.15, 'cnc'], [.09, 1.71, .5, 1.3, 'ev'], [-2.03, .43, -3.48, -1.42, 'robot'],
+          [1.1, 3.7, -1.32, -.48, 'wb'], [4.4, 5.6, -.13, .53, 'vr'], [3.17, 5.38, -4.05, -3.18, 'solar'], [-2.0, -.8, -4.87, -4.3, 'tc'],
+          [4.12, 5.54, -4.97, -4.45, 'lockers'], [-5.87, -5.59, -2.4, -1.39, 'ppe'], [1.37, 3.82, -5.0, -4.9, 'display']],
+  };
+  const INFO = {
+    lathe: ['Old workshop', 'Centre lathe', 'Trainees turn shafts, threads and bushes by hand. It teaches a real feel for metal, but every part depends on one operator\'s skill and time.', 'Two CNC machining centres: the trainee writes a program, checks it in simulation, then the machine cuts the part the same way every time.'],
+    bench: ['Old workshop', 'Fitter\'s bench', 'Vices, files and hacksaws for marking out and filing to size: the base skill of the fitter trade.', 'An electronics and measurement workbench with a laptop and digital meters, for wiring, testing and fault-finding.'],
+    almirah: ['Old workshop', 'Tool almirah', 'Shared hand tools kept under lock and issued one at a time from a register.', 'A drawer cabinet with a place for every tool, and a locker for every trainee.'],
+    fire: ['Old workshop', 'Fire buckets', 'Sand buckets on a wall board: the workshop\'s whole safety kit.', 'A PPE station with helmets, goggles, gloves and ear defenders, plus an extinguisher and marked walkways.'],
+    notice: ['Old workshop', 'Notice board', 'Timetables and circulars pinned up on paper.', 'A wall display for lessons, machine status and safety briefings.'],
+    chalk: ['Old workshop', 'Chalkboard', 'Theory taught in chalk at the end of the workshop.', 'A large display that shows drawings, programs and videos next to the machines.'],
+    toolboard: ['Old workshop', 'Tool board', 'Spanners and gauges hung on painted outlines, so a missing tool shows.', 'Trainee lockers and a drawer cabinet; precision gauges live at the measurement bench.'],
+    cnc: ['New ITI', 'CNC machining centre', 'Computer-controlled machining. Trainees program a part, check it in simulation, then cut it inside a closed, guarded cabin.', 'the hand-operated centre lathes.'],
+    ev: ['New ITI', 'EV training rig', 'A battery pack with its management system, an inverter and a motor on a mobile trolley, for learning electric-vehicle service safely.', 'nothing: EV work was not taught in the old workshop.'],
+    robot: ['New ITI', 'Robot cell', 'An industrial robot arm behind a safety fence. Trainees teach it pick-and-place moves and learn how the safety interlocks work.', 'lifting and placing parts by hand.'],
+    wb: ['New ITI', 'Electronics workbench', 'A laptop, a multimeter and drawers of components for wiring sensors and finding faults.', 'the fitter\'s benches with vices.'],
+    vr: ['New ITI', 'VR training desk', 'A headset and screen for practising a task in simulation before using the real machine, without wasting material.', 'practising only on scarce machines and stock.'],
+    solar: ['New ITI', 'Solar PV trainer', 'Panels and wiring for learning to install and test rooftop solar systems.', 'nothing: a new trade for green jobs.'],
+    tc: ['New ITI', 'Tool cabinet', 'Drawers with a labelled place for every tool, so nothing goes missing.', 'the shared tool almirah.'],
+    lockers: ['New ITI', 'Trainee lockers', 'A locker for each trainee\'s PPE and own kit.', 'the shared almirah.'],
+    ppe: ['New ITI', 'PPE station', 'Helmets, goggles, gloves and ear defenders where you enter the machine area.', 'the fire buckets, once the only safety equipment.'],
+    display: ['New ITI', 'Wall display', 'A large screen for drawings, programs, lesson videos and machine status.', 'the chalkboard and the paper notice board.'],
+  };
+  const prompt = document.createElement('div'); prompt.className = 'lab-prompt hide'; ui.appendChild(prompt);
+  const infoCard = document.createElement('div'); infoCard.className = 'lab-card hide'; ui.appendChild(infoCard);
+  const ask = { key: null, open: null }, lookAt = new THREE.Vector3();
+  function nearStation() {
+    let best = null, bd = 1.0;                    // within a metre of the machine's footprint
+    for (const [x0, x1, z0, z1, key] of STATIONS[mode]) {
+      const d = Math.hypot(Math.max(x0 - W.pos.x, 0, W.pos.x - x1), Math.max(z0 - W.pos.z, 0, W.pos.z - z1));
+      if (d < bd) { bd = d; best = key;           // the student looks at the nearest point of it, about chest height
+        lookAt.set(Math.min(x1, Math.max(x0, W.pos.x)), 1.2, Math.min(z1, Math.max(z0, W.pos.z))); }
+    }
+    return best;
+  }
+  function showCard(key) {
+    ask.open = key; if (!key) { infoCard.classList.add('hide'); return; }
+    const [where, title, what, next] = INFO[key], isNew = where === 'New ITI';
+    infoCard.innerHTML = `<small>${where}</small><h2>${title}</h2><p>${what}</p><div class="next"><b>${isNew ? 'Replaces' : 'In the new ITI'}</b>${isNew ? next[0].toUpperCase() + next.slice(1) : next}</div>`;
+    infoCard.classList.remove('hide');
+  }
+  function updatePrompt() {
+    const key = W.on && !W.leaving && !busy && view === 'walk' ? nearStation() : null;
+    if (key !== ask.key) {
+      ask.key = key;
+      if (key) prompt.innerHTML = `<kbd>E</kbd>${INFO[key][1]}`;
+      prompt.classList.toggle('hide', !key);
+    }
+    if (ask.open && ask.open !== key) showCard(null);   // walked away: put the card down
+    if (W.ST.look) W.ST.look.at = key ? lookAt : null;
+    if (ask.open) prompt.classList.add('hide');
+  }
+  prompt.onclick = () => showCard(ask.key);
+  addEventListener('keydown', e => { if (running && W.on && e.code === 'KeyE' && !e.repeat) showCard(ask.open ? null : ask.key); });
+
+  // ---------------------------------------------------------------- the student belongs to the room: a contact shadow, and
+  // the room's own baked light on them. A one-off top-down render of each lab's floor (everything above 35 cm clipped)
+  // gives the brightness under their feet: darker beside the machines, brighter under the tube lights.
+  const blob = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,.72)'); gr.addColorStop(.45, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(.95, .95), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    m.rotation.x = -Math.PI / 2; m.renderOrder = 2; m.visible = false; scene.add(m); return m;
+  })();
+  const LG = { N: 64, M: 54 }, floorLum = {};
+  function measureFloor(L, key) {
+    const { N, M } = LG, rt = new THREE.WebGLRenderTarget(N, M), cam = new THREE.OrthographicCamera(ROOM.x0, ROOM.x1, -ROOM.z0, -ROOM.z1, .1, 20);
+    cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+    const vis = scene.children.map(o => o.visible), c0 = L.cutPlane.constant, k0 = L.clip.constant;
+    scene.children.forEach(o => { o.visible = o === L.room; }); L.cutPlane.constant = .35; L.clip.constant = 1e4;
+    const buf = new Uint8Array(N * M * 4);
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, N, M, buf); renderer.setRenderTarget(null);
+    scene.children.forEach((o, i) => { o.visible = vis[i]; }); L.cutPlane.constant = c0; L.clip.constant = k0; rt.dispose();
+    const lum = new Float32Array(N * M), seen = [];
+    for (let i = 0; i < N * M; i++) {
+      const v = (.2126 * buf[i * 4] + .7152 * buf[i * 4 + 1] + .0722 * buf[i * 4 + 2]) / 255; lum[i] = v;
+      const x = ROOM.x0 + (i % N + .5) / N * (ROOM.x1 - ROOM.x0), z = ROOM.z1 - (Math.floor(i / N) + .5) / M * (ROOM.z1 - ROOM.z0);
+      if (buf[i * 4 + 3] > 0 && inRoom(x, z) && !cellSolid(x, z)) seen.push(v);   // only floor you can stand on
+    }
+    seen.sort((a, b) => a - b);                   // the median walkable floor is "normal"; sun patches brighten, corners darken
+    floorLum[key] = { lum, mean: seen.length ? seen[seen.length >> 1] : 1 };
+  }
+  function lightAt(x, z) {                        // 3x3 average around the feet (about 60 cm), relative to the room's mean
+    const F = floorLum[mode]; if (!F) return 1;
+    const { N, M } = LG, ci = Math.floor((x - ROOM.x0) / (ROOM.x1 - ROOM.x0) * N), cj = Math.floor((ROOM.z1 - z) / (ROOM.z1 - ROOM.z0) * M);
+    let s = 0, n = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i = ci + di, j = cj + dj; if (i >= 0 && j >= 0 && i < N && j < M) { s += F.lum[j * N + i]; n++; } }
+    return n && F.mean > 0 ? Math.min(1.25, Math.max(.78, Math.pow(s / n / F.mean, .5))) : 1;
+  }
   const solid = (x, z) => {                       // the student's 0.22 m footprint against walls, benches and machines
     if (x < ROOM.x0 + .35 || x > ROOM.x1 - .3 || z < ROOM.z0 + .3 || z > ROOM.z1 - .3) return true;
     const g = W.grid; if (!g) return false; const bits = g[mode];
@@ -611,12 +733,17 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     }
     return false;
   };
-  // The follow camera looks down on the student from just under the ceiling, about 50 degrees, like a strategy-game camera:
-  // you always see the whole student and the floor around them, and it can't get near their head. It stays inside the
-  // room's walls: one behind the student swings it round to the open side, and dragging it into a wall slides along it.
-  const CAM_Y = ROOM.h - .8;                        // 3.4 m: under the tube lights (the ceiling above is clipped in walk view)
+  // A grounded third-person camera: about shoulder height, a little over the right shoulder, looking slightly down (17 deg),
+  // so you see the room the way the student does. It stays inside the walls: one behind the student swings it round to the
+  // open side, dragging it into a wall slides along it, and it cranes up over a tall machine rather than pass through it.
+  const CAM_Y = ROOM.h - .35;                       // never above the ceiling
   const inRoom = (x, z) => x > ROOM.x0 + .3 && x < ROOM.x1 - .3 && z > ROOM.z0 + .3 && z < ROOM.z1 - .3;
-  const armLen = () => Math.min(W.dist, (CAM_Y - 1.45) / Math.sin(W.pitch));   // as far back as the ceiling allows
+  const armLen = () => Math.min(W.dist, (CAM_Y - 1.45) / Math.max(.05, Math.sin(W.pitch)));
+  const SHOULDER = .3;
+  const cellSolid = (x, z) => {                     // a machine or bench in this 10 cm cell of the floor plan
+    const g = W.grid; if (!g) return false; const i = Math.floor((x - g.x0) / g.cell), j = Math.floor((z - g.z0) / g.cell);
+    if (i < 0 || j < 0 || i >= g.w || j >= g.h) return false; const k = j * g.w + i; return !!(g[mode][k >> 3] >> (k & 7) & 1);
+  };
   function armReach(yaw = W.camYaw) {               // how far the arm can reach behind the student before a wall
     const ox = -Math.sin(yaw), oz = -Math.cos(yaw), hor = Math.cos(W.pitch), L = armLen();
     for (let t = .2; t <= L; t += .05) if (!inRoom(W.pos.x + ox * hor * t, W.pos.z + oz * hor * t)) return Math.max(.2, t - .1);
@@ -632,8 +759,10 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     return best;
   }
   function walkView(out) {
-    const head = W.look.set(W.pos.x, W.pos.y + 1.2, W.pos.z), hor = Math.cos(W.pitch) * W.arm;
-    out.set(head.x - Math.sin(W.camYaw) * hor, Math.min(CAM_Y, 1.45 + Math.sin(W.pitch) * W.arm), head.z - Math.cos(W.camYaw) * hor);
+    const rx = -Math.cos(W.camYaw) * SHOULDER, rz = Math.sin(W.camYaw) * SHOULDER;   // camera-right, over the shoulder
+    const head = W.look.set(W.pos.x + rx, W.pos.y + 1.4, W.pos.z + rz), hor = Math.cos(W.pitch) * W.arm;
+    const short = Math.max(0, 1 - W.arm / Math.max(.5, armLen()));   // pulled in by a wall: rise over the student instead
+    out.set(head.x - Math.sin(W.camYaw) * hor, Math.min(CAM_Y, 1.5 + Math.sin(W.pitch) * W.arm + W.lift + short * 1.3), head.z - Math.cos(W.camYaw) * hor);
     return out;
   }
   function startWalk(instant) {
@@ -659,16 +788,27 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     else if (!solid(nx, W.pos.z)) W.pos.x = nx; else if (!solid(W.pos.x, nz)) W.pos.z = nz; else W.speed *= .5;
     W.ST.rig.position.copy(W.pos); W.ST.rig.rotation.y = W.yaw + W.ST.FACE;
     W.ST.animate(dt, W.speed, true, 0);
+    if (!floorLum[mode] && !busy && !anim && labs[mode === 'old' ? 'old' : 'neu'].loadedRoom) measureFloor(labs[mode === 'old' ? 'old' : 'neu'], mode);
+    W.light += (lightAt(W.pos.x, W.pos.z) - W.light) * Math.min(1, dt * 3);
+    hemiL.intensity = 1.35 * W.light; keyL.intensity = 1.5 * W.light;
+    if (W.speed > .25) { W.step += dt * (1.25 + .36 * W.speed); if (W.step >= 1) { W.step -= 1; sound?.footstep('lab', Math.min(1, W.speed / 3)); } } else W.step = .6;
+    updatePrompt();
     // walking forward swings the camera round behind the student, so A / D steer like turning a corner
     const fwdOnly = (keys.KeyW || keys.ArrowUp) && !(keys.KeyS || keys.ArrowDown);
     if (fwdOnly && !W.dragging && W.speed > .3) { let d = W.yaw - W.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); W.camYaw += d * Math.min(1, dt * 1.6); }
-    // a wall behind the student: swing the camera round to the open side of the room rather than push in on them
-    W.camYaw += (freeYaw(W.camYaw) - W.camYaw) * Math.min(1, dt * 5);
+    // a wall behind the student: swing the camera round to the open side of the room, but only while standing or walking
+    // forward. Backing or sidestepping towards a wall, a swing would flip what S / A / D mean; the arm shortens and rises instead.
+    const steering = keys.KeyS || keys.ArrowDown || keys.KeyA || keys.ArrowLeft || keys.KeyD || keys.ArrowRight;
+    if (!steering || W.leaving) W.camYaw += (freeYaw(W.camYaw) - W.camYaw) * Math.min(1, dt * 5);
     W.dist += (W.distT - W.dist) * Math.min(1, dt * 6);
     const reach = armReach(); W.arm += (reach - W.arm) * Math.min(1, dt * (reach < W.arm ? 14 : 3));   // pull in fast, let out gently
+    { const hor = Math.cos(W.pitch) * W.arm, cx = W.pos.x - Math.sin(W.camYaw) * hor, cz = W.pos.z - Math.cos(W.camYaw) * hor;
+      let over = 0; for (const [dx, dz] of [[0, 0], [.25, 0], [-.25, 0], [0, .25], [0, -.25]]) if (cellSolid(cx + dx, cz + dz)) over = 1;
+      W.lift += ((over ? Math.max(0, 2.95 - (1.5 + Math.sin(W.pitch) * W.arm)) : 0) - W.lift) * Math.min(1, dt * (over ? 6 : 2.5)); }
     W.camPos.lerp(walkView(new THREE.Vector3()), Math.min(1, dt * 8));
     camera.position.copy(W.camPos); camera.lookAt(W.look);
-    if (Math.abs(camera.fov - W.fovT) > .05) { camera.fov += (W.fovT - camera.fov) * Math.min(1, dt * 8); camera.updateProjectionMatrix(); }
+    const fv = W.fovT + 6 * Math.min(1, Math.max(0, (W.speed - 1.5) / 1.7));   // a little wider when running, as outside
+    if (Math.abs(camera.fov - fv) > .05) { camera.fov += (fv - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     // the portal home: brighter as you come close, and walking into it ends the visit
     const dd = Math.hypot(W.pos.x - WALK.door.x, W.pos.z - WALK.door.z);
     exitPortal.near(Math.min(1, Math.max(0, 1 - (dd - .8) / 3)));
@@ -682,8 +822,8 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     addEventListener('pointermove', e => { if (!drag || !W.on) return;
       const ny = W.camYaw - (e.clientX - drag.x) * .006;
       if (armReach(ny) >= armLen() * .92 || armReach(ny) >= armReach(W.camYaw)) W.camYaw = ny;   // never drag the camera into a wall
-      W.pitch = Math.min(1.3, Math.max(.6, W.pitch + (e.clientY - drag.y) * .004)); drag = { x: e.clientX, y: e.clientY }; });
-    el.addEventListener('wheel', e => { if (W.on) { e.preventDefault(); W.fovT = Math.min(78, Math.max(42, W.fovT + e.deltaY * .03)); } }, { passive: false }); }
+      W.pitch = Math.min(.8, Math.max(.08, W.pitch + (e.clientY - drag.y) * .004)); drag = { x: e.clientX, y: e.clientY }; });
+    el.addEventListener('wheel', e => { if (W.on) { e.preventDefault(); W.distT = Math.min(5.2, Math.max(1.8, W.distT + e.deltaY * .004)); } }, { passive: false }); }
   Promise.all([studentP, gridP]).then(([ST, g]) => { if (!ST) return; W.ST = ST; W.grid = g; ST.rig.visible = true; ST.rig.position.copy(W.pos); ST.rig.rotation.y = W.yaw + ST.FACE; scene.add(ST.rig); refreshButtons(); });
 
   // ---------------------------------------------------------------- buttons
@@ -707,6 +847,9 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     time += dt;
     exitPortal.tick(dt);
     if (W.on && !fly) stepWalk(dt);
+    splats.visible = labs.old.mesh.visible || labs.neu.mesh.visible;
+    if (W.ST && W.ST.rig.parent) { blob.visible = W.ST.rig.visible; blob.position.set(W.ST.rig.position.x, .02, W.ST.rig.position.z); }
+    if (!W.on && ask.key) { ask.key = null; if (W.ST?.look) W.ST.look.at = null; prompt.classList.add('hide'); showCard(null); }
     sheetMat.uniforms.uT.value = time; curtainMat.uniforms.uT.value = time; cardMat.uniforms.uT.value = time; compMat.uniforms.uT.value = time;
     if (!window.__freeze) {
       if (anim) { anim.t = Math.min(1, anim.t + dt / anim.dur); anim.step(anim.t); if (anim.t >= 1) { const e = anim.end; anim = null; e && e(); } }
@@ -727,8 +870,24 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       if (liveSim) { simAcc += dt * SIM_RATE; const n = Math.min(4, Math.floor(simAcc)); simAcc -= n; if (n) sim.step(n);
                      if (fluid < 0.01 && !curtain.visible) liveSim = false; }
     }
+    adapt(dt);
     const st = sim.tex(); compMat.uniforms.uFluid.value = fluid; compMat.uniforms.tSim.value = st; cardMat.uniforms.tSim.value = st; curtainMat.uniforms.tSim.value = st;
     if (phase !== 'portal' && controls.enabled) controls.update(dt);
+  }
+  // Adaptive quality: the refresh cap is the fastest rate ever sustained, snapped to a standard rate (30 in Low Power Mode,
+  // 60, 120 on ProMotion). Under 86% of it for two 1.2 s windows: one resolution tier down. At the cap for a while: back up.
+  const RATES = [30, 60, 75, 90, 120, 144, 165, 240], prFailed = PRS.map(() => 0);
+  let aEl = 0, aFr = 0, aSlow = 0, aGood = 0, aBest = 0, aSettle = performance.now() + 2500;
+  function adapt(dt) {
+    if (pin !== null || PRS.length < 2) return;
+    const now = performance.now();
+    if (document.hidden || dt >= .05 || now < aSettle || phase === 'portal' || busy) { aEl = aFr = 0; return; }
+    aEl += dt; aFr++; if (aEl < 1.2) return;
+    const fps = aFr / aEl; aEl = aFr = 0; aBest = Math.max(aBest, fps);
+    const cap = RATES.find(r => r >= aBest * .94) || aBest;
+    const setTier = t => { prTier = t; renderer.setPixelRatio(PRS[t]); renderer.setSize(innerWidth, innerHeight); resizeTargets(); aSettle = now + 900; };
+    if (fps < cap * .86) { aGood = 0; if (++aSlow >= 2 && prTier < PRS.length - 1) { prFailed[prTier]++; aSlow = 0; setTier(prTier + 1); } }
+    else { aSlow = 0; if (fps >= cap * .97 && prTier > 0 && prFailed[prTier - 1] < 2 && ++aGood >= 4 * (1 + 2 * prFailed[prTier - 1])) { aGood = 0; setTier(prTier - 1); } }
   }
   function draw() {
     renderer.setRenderTarget(rtLab); renderer.setClearColor(0x000000, 0); renderer.clear();
@@ -756,14 +915,16 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   addEventListener('resize', onResize); resizeTargets();
   function close() {
     fluid = 1; liveSim = true; sim.drop(0.5, 0.5, 0.06, 2.0); ui.classList.add('off'); root.style.transition = 'opacity .9s ease'; root.style.opacity = 0;
+    sound?.zone('village');
     onExit && onExit();             // the village wakes up underneath while the lab fades away
     setTimeout(() => { running = false; removeEventListener('resize', onResize); splats.dispose && splats.dispose(); labs.old.mesh.dispose(); labs.neu.mesh.dispose();
-                       rtLab.dispose(); simRT.forEach(r => r.dispose()); bgTex && bgTex.dispose(); renderer.dispose(); root.remove(); }, 1000);
+                       rtLab.dispose(); simRT.forEach(r => r.dispose()); bgTex && bgTex.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.remove(); }, 1000);
   }
 
   // ---------------------------------------------------------------- go
   setBuild(labs.old, -1, 0); setBuild(labs.neu, -1, 0);
   requestAnimationFrame(frame);
+  sound?.zone('lab', mode);
   if (phase === 'portal') {
     root.style.transition = 'none'; root.style.opacity = 1;
     await Promise.all([labs.old.mesh.initialized, labs.old.ready]);
@@ -790,7 +951,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     goView, transform, assemble, labs, portalState, PT, setBuild, setSweep, setCut, camera, controls, tick, draw, frontCam, card, tracks, sim, curtain,
     step: (k) => { if (anim) { anim.t = k; anim.step(k); } },
     walker: () => W.ST ? { x: +W.pos.x.toFixed(2), z: +W.pos.z.toFixed(2), on: W.on, view } : null,
-    debug: () => ({ on: W.on, view, fly: !!fly, ctl: controls.enabled, cam: camera.position.toArray().map(v => +v.toFixed(2)), look: W.look.toArray().map(v => +v.toFixed(2)), pos: W.pos.toArray().map(v => +v.toFixed(2)), rig: W.ST ? W.ST.rig.position.toArray().map(v => +v.toFixed(2)) : null, inScene: W.ST ? !!W.ST.rig.parent : null, busy, phase, pr: renderer.getPixelRatio(), cv: [renderer.domElement.width, renderer.domElement.height, renderer.domElement.style.width, renderer.domElement.style.height], vp: renderer.getViewport(new THREE.Vector4()).toArray(), rt: [rtLab.width, rtLab.height], dpr: devicePixelRatio, win: [innerWidth, innerHeight] }), walkerAim: y => { W.camYaw = y; },
+    debug: () => ({ on: W.on, view, fly: !!fly, ctl: controls.enabled, cam: camera.position.toArray().map(v => +v.toFixed(2)), look: W.look.toArray().map(v => +v.toFixed(2)), pos: W.pos.toArray().map(v => +v.toFixed(2)), rig: W.ST ? W.ST.rig.position.toArray().map(v => +v.toFixed(2)) : null, inScene: W.ST ? !!W.ST.rig.parent : null, busy, phase, pr: renderer.getPixelRatio(), cv: [renderer.domElement.width, renderer.domElement.height, renderer.domElement.style.width, renderer.domElement.style.height], vp: renderer.getViewport(new THREE.Vector4()).toArray(), rt: [rtLab.width, rtLab.height], dpr: devicePixelRatio, win: [innerWidth, innerHeight], prTier, light: +W.light.toFixed(2), near: ask.key, card: ask.open, floor: Object.keys(floorLum) }), walkerAim: y => { W.camYaw = y; }, walkerTo: (x, z) => { W.pos.set(x, 0, z); },
     get anim() { return anim; }, get fly() { return fly; }, get phase() { return phase; },
   };
   return { close };

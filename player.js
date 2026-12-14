@@ -147,7 +147,7 @@ export async function installPlayer(v) {
     camPos.lerp(want3, Math.min(1, dt * 7)); look.lerp(head, Math.min(1, dt * 10));
     camera.position.copy(camPos); camera.lookAt(look);
     const run = THREE.MathUtils.clamp((speedS - 1.6) / 2.8, 0, 1), fv = 50 + run * 7; fov += (fv - fov) * Math.min(1, dt * 3); camera.fov = fov; camera.updateProjectionMatrix();
-    P.focus.copy(pos);
+    P.focus.copy(pos); P.pos = pos; P.speed = speedS; P.grounded = grounded;   // read by the ambience for footsteps
   };
 
   async function enter() {

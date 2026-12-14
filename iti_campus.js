@@ -11,8 +11,8 @@ export function prefetchCampus(ktx2) {
     if (b[0] === 0x1f && b[1] === 0x8b) b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     return b;
   })();
-  // the baked masonry atlas stays a JPG: ETC1S blotches its plaster and lettering, and it is one texture
-  const masonryP = (async () => { const img = new Image(); img.src = base + 'iti_campus_masonry.jpg'; await img.decode(); return img; })();
+  // the baked masonry atlas is not GPU-compressed (ETC1S blotches its plaster and lettering): WebP, a third of the JPG
+  const masonryP = (async () => { const img = new Image(); img.src = base + 'iti_campus_masonry.webp'; await img.decode(); return img; })();
   const stoneP = ktx2 ? ktx2.loadAsync('tex/concrete.ktx2').catch(() => null) : Promise.resolve(null);
   glbP.catch(() => {}); return { glbP, masonryP, stoneP };
 }
