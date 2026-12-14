@@ -8,6 +8,7 @@ import {
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   // standalone, no three.js import
 import { loadStudent } from './student.js';
 import { makeGlassPortal } from './portal.js';
+import { labFX } from './labfx.js';
 
 const ROOM = { x0: -6.25, x1: 6.25, z0: -5.25, z1: 5.25, h: 4.2, cut: 3.0 };
 const SAFFRON = { r: 1.0, g: 0.42, b: 0.04 };
@@ -99,6 +100,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
 
   // ---------------------------------------------------------------- lab scene
   const scene = new THREE.Scene();
+  const fx = labFX(THREE, { renderer, scene });      // machines at work, window light, reflections, grade per room (labfx.js)
   const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.05, 400);
   const splats = new GaussianSplatRenderer({ renderer });
   scene.add(splats);
@@ -221,10 +223,11 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
               #include <opaque_fragment>`);
         };
       }
-      m.side = src.side; m.clippingPlanes = planes; o.material = m;
+      m.name = mn; m.side = src.side; m.clippingPlanes = planes; o.material = m;
       if (mn === 'BAKED_outside' || mn === 'window_plate') L.outside.push(o);
     });
     L.room.add(gltf.scene); setCut(cutK);
+    fx.attach(name, gltf.scene, L);
   }
   function makeLab(name) {
     const mesh = new SplatMesh({ url: `lab/${name}/meta.json` });
@@ -250,6 +253,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   show(labs.neu, false);
   let loaded = 0; const prog = () => onProgress && onProgress(++loaded / 4);
   for (const L of Object.values(labs)) { L.mesh.initialized.then(prog); L.ready.then(prog); }
+  labs.neu.ready.then(() => setTimeout(() => labs.neu.capture?.(), 400));   // the new lab's reflections: one cube capture
 
   // ---------------------------------------------------------------- reveal helpers
   const BAND = 0.55;
@@ -369,9 +373,9 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   // ---------------------------------------------------------------- final composite (studio + lab + the splash after you pass through)
   const compMat = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
-    uniforms: { tLab: { value: rtLab.texture }, tSim: { value: null }, uRes: uRes(), uFluid: { value: 0 }, uT: { value: 0 } },
+    uniforms: { tLab: { value: rtLab.texture }, tSim: { value: null }, uRes: uRes(), uFluid: { value: 0 }, uT: { value: 0 }, ...fx.gradeU },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: STUDIO_GLSL + SIM_GLSL + `
+    fragmentShader: STUDIO_GLSL + SIM_GLSL + fx.GRADE_GLSL + `
       uniform float uFluid, uT; varying vec2 vUv;
       void main(){
         vec2 uv = vUv; vec2 d = uv - 0.5; float r = length(d * vec2(uRes.x / uRes.y, 1.0));
@@ -394,6 +398,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
         float spec = pow(max(0.0, dot(normalize(vec3(-g * 14.0, 1.0)), normalize(vec3(0.35, 0.5, 1.0)))), 40.0);
         c += vec3(1.0, 0.97, 0.92) * spec * 0.08 * uFluid;
         c *= 1.0 - 0.28 * smoothstep(0.45, 1.05, r);
+        c = labGrade(c, uv, uT);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -875,6 +880,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       if (liveSim) { simAcc += dt * SIM_RATE; const n = Math.min(4, Math.floor(simAcc)); simAcc -= n; if (n) sim.step(n);
                      if (fluid < 0.01 && !curtain.visible) liveSim = false; }
     }
+    fx.tick(window.__freeze ? 0 : dt, mode);
     adapt(dt);
     const st = sim.tex(); compMat.uniforms.uFluid.value = fluid; compMat.uniforms.tSim.value = st; cardMat.uniforms.tSim.value = st; curtainMat.uniforms.tSim.value = st;
     if (phase !== 'portal' && controls.enabled) controls.update(dt);
@@ -953,7 +959,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   // test hooks for the screenshot renderer
   window.__lab = {
     snapTo: (name) => { fly = null; phase = 'studio'; const v = VIEWS[name]; view = name; camera.position.copy(v.p); controls.target.copy(v.t); camera.fov = v.fov; camera.updateProjectionMatrix(); applyLimits(v); setCut(name === 'inside' ? 0 : 1); controls.enabled = true; },
-    goView, transform, assemble, labs, portalState, PT, setBuild, setSweep, setCut, camera, controls, tick, draw, frontCam, card, tracks, sim, curtain,
+    goView, transform, assemble, labs, portalState, PT, fx, scene, floorLum, LG, setBuild, setSweep, setCut, camera, controls, tick, draw, frontCam, card, tracks, sim, curtain,
     step: (k) => { if (anim) { anim.t = k; anim.step(k); } },
     walker: () => W.ST ? { x: +W.pos.x.toFixed(2), z: +W.pos.z.toFixed(2), on: W.on, view } : null,
     debug: () => ({ on: W.on, view, fly: !!fly, ctl: controls.enabled, cam: camera.position.toArray().map(v => +v.toFixed(2)), look: W.look.toArray().map(v => +v.toFixed(2)), pos: W.pos.toArray().map(v => +v.toFixed(2)), rig: W.ST ? W.ST.rig.position.toArray().map(v => +v.toFixed(2)) : null, inScene: W.ST ? !!W.ST.rig.parent : null, busy, phase, pr: renderer.getPixelRatio(), cv: [renderer.domElement.width, renderer.domElement.height, renderer.domElement.style.width, renderer.domElement.style.height], vp: renderer.getViewport(new THREE.Vector4()).toArray(), rt: [rtLab.width, rtLab.height], dpr: devicePixelRatio, win: [innerWidth, innerHeight], prTier, light: +W.light.toFixed(2), near: ask.key, card: ask.open, floor: Object.keys(floorLum) }), walkerAim: y => { W.camYaw = y; }, walkerTo: (x, z) => { W.pos.set(x, 0, z); },
