@@ -561,10 +561,12 @@ const GX = new Float32Array(unshuffle(chunk(T.GX), 4).buffer), GY = new Float32A
 const wn = plainTex('tex/waternormals.jpg'); wn.wrapS = wn.wrapT = THREE.RepeatWrapping;
 // the reflection re-renders the scene every frame: 512² is plenty under the ripple distortion, and ground clutter (layer 1) stays out of it
 const water = new Water(new THREE.PlaneGeometry(9000, 9000), {
-  textureWidth: 512, textureHeight: 512, waterNormals: wn, sunDirection: sunDir.clone(),
+  // screen-shaped (it is projected on screen), and HDR below: the sunrise sky and glints don't clip at 1.0
+  textureWidth: 896, textureHeight: Math.round(896 * Math.min(1, innerHeight / innerWidth)), waterNormals: wn, sunDirection: sunDir.clone(),
   sunColor: new THREE.Color().setRGB(1.0, 0.75, 0.5), waterColor: new THREE.Color().setRGB(0.20, 0.17, 0.115),
   distortionScale: 0.55, fog: true, alpha: 1.0,
 });
+water.material.uniforms.mirrorSampler.value.type = THREE.HalfFloatType;   // before its first render, so it's allocated as half-float
 water.rotation.x = -PI / 2; water.position.y = 0.02; water.material.transparent = true; water.renderOrder = -1;
 water.material.uniforms.size.value = 1.1;
 // r170 Water supplies its planar reflection, flow time and normal samples.
@@ -606,7 +608,7 @@ water.material.fragmentShader = water.material.fragmentShader
     vec3 silt=mix(vec3(.254,.179,.097),vec3(.061,.079,.064),deep);
     silt*=.94+.13*noise.z+.08*sin((xb-centre)*.81+yb*.041+time*.27);
     float fres=.038+.72*pow(1.-theta,5.);
-    vec3 reflection=reflectionSample*vec3(.84,.83,.79);
+    vec3 reflection=min(reflectionSample,vec3(3.))*vec3(.84,.83,.79);   // HDR now, but the 30x sun disc would blow out the river
     vec3 waterLight=mix(silt*(.55+.45*shadow),reflection,fres);
     vec3 R=reflect(-sunDirection,surfaceNormal);
     float sheen=pow(max(0.,dot(R,eyeDirection)),38.);
@@ -942,7 +944,7 @@ const grade = new ShaderPass({
       c *= exp2(-uND * smoothstep(0.42, 1.0, vUv.y) * smoothstep(0.35, 1.6, L));
       c = srgb(agx(c));
       #ifdef USE_LUT
-      { vec3 lc = clamp(c, 0.0, 1.0) * (31.0 / 32.0) + 0.5 / 32.0; c = mix(c, texture(tLut, lc).rgb, uLutK); }
+      { vec3 lc = clamp(c, 0.0, 1.0) * ((LUT_N - 1.0) / LUT_N) + 0.5 / LUT_N; c = mix(c, texture(tLut, lc).rgb, uLutK); }   // sample texel centres
       #endif
       // vignette + fine grain (also dithers the sky gradient)
       c *= 1.0 - r2 * uVig;
@@ -970,7 +972,7 @@ applyGrade(1);
 const GRADE_LUT = 'data/grade.cube';   // the Premiere/Lumetri grade, fitted from graded stills by tools/fit-lut.mjs
 const lutUrl = Q.get('lut') || GRADE_LUT;
 if (lutUrl && !Q.has('nolut')) new LUTCubeLoader().loadAsync(lutUrl).then(r => {
-  gradeU.tLut.value = r.texture3D; grade.material.defines.USE_LUT = ''; grade.material.needsUpdate = true;
+  gradeU.tLut.value = r.texture3D; grade.material.defines.USE_LUT = ''; grade.material.defines.LUT_N = (r.size || 33).toFixed(1); grade.material.needsUpdate = true;
 }).catch(e => console.warn('grade LUT failed', e));
 // a clean frame of the current view (no LUT) for grading in Premiere/Resolve: window.__v.saveFrame()
 let saveReq = null;

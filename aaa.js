@@ -115,7 +115,8 @@ export function install(v = window.__v) {
   function tick(dt,focus,extent){
     const ms=performance.now();
     dustMaterial.uniforms.uTime.value+=dt;
-    const dirty=!flags.shadowCache || cachedFocus.distanceToSquared(focus)>.36 || extent!==cachedExtent;
+    // while you play, the student's own shadow moves and animates: redraw every frame then (the cache is for the still village)
+    const dirty=!flags.shadowCache || v.play?.active || cachedFocus.distanceToSquared(focus)>.36 || extent!==cachedExtent;
     renderer.shadowMap.autoUpdate=false;
     if(dirty)renderer.shadowMap.needsUpdate=true;          // never clear a redraw someone else asked for
     if(!sunL)for(const mesh of shadowModels)mesh.visible=dirty;
