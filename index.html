@@ -248,7 +248,7 @@ function cloudify(root) {
     vec3 fRd = vFogWorld - cameraPosition; float fD = length(fRd); fRd /= max(fD, 1e-4);
     float fTau = fogDensity * fogDensity * fD * fD;
     // low mist hugging the water and fields: density A*exp(-B*h), integrated along the ray
-    const float fA = 0.009, fB = 0.6;
+    float fA = fogDensity * 10.59; const float fB = 0.6;   // 0.009 at the default density: thinning the haze thins the mist too
     float fH0 = max(cameraPosition.y, -1.0), fH1 = max(vFogWorld.y, -1.0);
     float fRy = fB * (fH1 - fH0);
     fTau += abs(fRy) > 1e-3 ? fA * fD * (exp(-fB * fH0) - exp(-fB * fH1)) / fRy : fA * fD * exp(-fB * fH0);
@@ -926,16 +926,20 @@ composer.addPass(bloom);
 // ---------------------------------------------------------------- colour: one pass from scene-linear HDR to the screen
 // grade in linear light (white balance, warm/cool split, clarity, sky grad), then AgX with a punchy look, then
 // display-space finishing (optional creative LUT from Premiere/Resolve, vignette, grain). Each camera stop has its own grade.
-const GRADE0 = { wb: [1, 1, 1], sat: 1.0, pow: 1.16, lsat: 1.2, sh: [0.96, 0.99, 1.06], hi: [1.06, 1.0, 0.92], olive: 0.16, clar: 0.28, nd: 0.45, vig: 0.34, dehaze: 0, lut: 1 };
+const GRADE0 = { wb: [1, 1, 1], sat: 1.0, pow: 1.16, lsat: 1.2, sh: [0.96, 0.99, 1.06], hi: [1.06, 1.0, 0.92], olive: 0.16, clar: 0.28, nd: 0.45, vig: 0.34, dehaze: 0, lut: 1,
+  // the cinematic set (0 / 1 = off, so stops without them are unchanged): log contrast, black point, sky grad away from the sun,
+  // anamorphic flare, halation, grain; and multipliers on the haze, the river mist, bloom and god rays
+  con: 0, blk: 0, sky: 0, flare: 0, hal: 0, grain: 1, fog: 1, mist: 1, bloom: 1, shaft: 1, spread: 1 };
 const gradeU0 = {
   tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) }, uExp: { value: 1 },
   uWB: { value: new THREE.Vector3() }, uSat: { value: 1 }, uPow: { value: 1 }, uLSat: { value: 1 }, uSh: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() },
   uOlive: { value: 0 }, uDehaze: { value: 0 }, uClar: { value: 0 }, uND: { value: 0 }, uVig: { value: 0 }, uLutK: { value: 1 }, tLut: { value: null },
+  uCon: { value: 0 }, uBlk: { value: 0 }, uSky: { value: 0 }, uFlare: { value: 0 }, uHal: { value: 0 }, uGrain: { value: 1 }, uSunUV: { value: new THREE.Vector2(.5, 2) }, uSunOn: { value: 0 }, uAspect: { value: 1 },
 };
 const grade = new ShaderPass({
   uniforms: gradeU0,
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uExp, uDehaze, uSat, uPow, uLSat, uOlive, uClar, uND, uVig, uLutK; uniform vec2 uRes;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uExp, uDehaze, uSat, uPow, uLSat, uOlive, uClar, uND, uVig, uLutK, uCon, uBlk, uSky, uFlare, uHal, uGrain, uSunOn, uAspect; uniform vec2 uRes, uSunUV;
     uniform vec3 uWB, uSh, uHi;
     #ifdef USE_LUT
     uniform highp sampler3D tLut;
@@ -971,11 +975,13 @@ const grade = new ShaderPass({
       float L = lum(c);
       // clarity: local contrast on mid-size detail (ratio to a ~6 px neighbourhood, in stops)
       {
-        vec2 px = 6.0 / uRes; float s = 0.0;
+        vec2 px = 6.0 / uRes; float s = 0.0, hal = 0.0;
         for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398 + 0.39; vec2 o = vec2(cos(a), sin(a)) * px * (i % 2 == 0 ? 1.0 : 0.55);
-          s += log2(lum(texture2D(tDiffuse, vUv + o).rgb) * uExp + 1e-4); }
+          float sl = lum(texture2D(tDiffuse, vUv + o).rgb) * uExp; s += log2(sl + 1e-4); hal += max(sl - 1.1, 0.0); }
         float det = clamp(log2(L + 1e-4) - s / 8.0, -0.7, 0.7);
         c *= exp2(det * uClar * smoothstep(0.004, 0.04, L));
+        // halation: film's red glow bleeding round hard highlights (sun on water, the disc's edge), from the same taps
+        c += vec3(1.0, 0.36, 0.14) * min(hal * 0.125, 3.0) * uHal * 0.22;
         L = lum(c);
       }
       // white balance (brightness kept), saturation in linear light
@@ -986,6 +992,28 @@ const grade = new ShaderPass({
       // earthy palette: pull pure greens toward olive, calm over-blue skies
       float gEx = max(c.g - max(c.r, c.b), 0.0); c.g -= gEx * uOlive; c.r += gEx * uOlive * 0.35;
       float bEx = max(c.b - max(c.r, c.g), 0.0); c.b -= bEx * 0.12; c.g += bEx * 0.04;
+      // cinematic contrast in log light around middle grey: more range before AgX folds it back (deep shade, hot sun)
+      if (uCon > 0.0) { float Lc = max(lum(c), 1e-6); c *= pow(Lc / 0.18, uCon); }
+      // sun-relative sky grad: cool the upper sky away from the sun so the warm glow has something to sit against
+      vec2 sq = (vUv - uSunUV) * vec2(uAspect, 1.0);
+      if (uSky > 0.0) c *= mix(vec3(1.0), vec3(0.76, 0.9, 1.24), uSky * smoothstep(0.1, 0.85, length(sq)) * smoothstep(0.42, 1.0, vUv.y) * smoothstep(0.2, 1.0, L));
+      // anamorphic lens: a thin wide streak and a hot halo at the sun, faint ghosts along the line through the centre,
+      // all gated by whether the disc itself is in sight (five taps at the sun: sky there, not a roof or a tree)
+      if (uFlare * uSunOn > 0.0) {
+        float vis = 0.0;
+        for (int i = 0; i < 5; i++) { vec2 o = i == 0 ? vec2(0.0) : vec2(cos(float(i) * 1.5708), sin(float(i) * 1.5708)) * vec2(1.0 / uAspect, 1.0) * 0.006;
+          vis += smoothstep(2.0, 9.0, lum(texture2D(tDiffuse, uSunUV + o).rgb) * uExp); }
+        vis *= 0.2 * uSunOn * uFlare;
+        if (vis > 0.001) {
+          float streak = exp(-abs(sq.y) * 330.0) * exp(-abs(sq.x) * 1.9) + 0.35 * exp(-abs(sq.y) * 90.0) * exp(-abs(sq.x) * 5.0);
+          vec3 fl = vec3(0.5, 0.72, 1.3) * streak * 2.2 + vec3(1.3, 0.72, 0.34) * (exp(-dot(sq, sq) * 40.0) * 0.9 + exp(-dot(sq, sq) * 8.0) * 0.12);
+          vec2 ax = uSunUV - 0.5;
+          float g1 = length((vUv - (0.5 - ax * 0.55)) * vec2(uAspect, 1.0)), g2 = length((vUv - (0.5 - ax * 1.1)) * vec2(uAspect, 1.0)), g3 = length((vUv - (0.5 + ax * 0.32)) * vec2(uAspect, 1.0));
+          fl += vec3(0.35, 0.6, 1.0) * smoothstep(0.05, 0.035, g1) * 0.07 + vec3(1.0, 0.55, 0.3) * smoothstep(0.11, 0.06, g2) * 0.05
+              + vec3(0.6, 1.0, 0.7) * (smoothstep(0.03, 0.022, g3) - smoothstep(0.022, 0.016, g3)) * 0.12;
+          c += fl * vis;
+        }
+      }
       // graduated ND on the bright upper frame: holds sky colour and separates the roofline
       c *= exp2(-uND * smoothstep(0.42, 1.0, vUv.y) * smoothstep(0.35, 1.6, L));
       c = srgb(agx(c));
@@ -993,15 +1021,24 @@ const grade = new ShaderPass({
       { vec3 lc = clamp(c, 0.0, 1.0) * ((LUT_N - 1.0) / LUT_N) + 0.5 / LUT_N; c = mix(c, texture(tLut, lc).rgb, uLutK); }   // sample texel centres
       #endif
       // vignette + fine grain (also dithers the sky gradient)
+      c = max(c - uBlk, 0.0) / (1.0 - uBlk);   // print black point
       c *= 1.0 - r2 * uVig;
       float l2 = lum(c);
-      c += (h(vUv * uRes + floor(uTime * 24.0)) - 0.5) * 0.011 * (1.0 - l2 * 0.6);
+      c += (h(vUv * uRes + floor(uTime * 24.0)) - 0.5) * 0.011 * uGrain * (1.0 - l2 * 0.6);
       gl_FragColor = vec4(c, 1.0);
     }`,
 });
 composer.addPass(grade);
 const gradeU = grade.uniforms;   // ShaderPass keeps its own copy
 const gradeNow = structuredClone(GRADE0), gradeTo = structuredClone(GRADE0);
+const CINE = { mist: 1, shaft: 1, spread: 1 };   // read by realism.js (river mist, god rays)
+const _sunW = new THREE.Vector3(), _camD = new THREE.Vector3();
+function placeSunUV() {   // where the sun is on screen, and whether we're looking its way (flare, sky grad)
+  _sunW.copy(sunDir).multiplyScalar(4000).add(camera.position); camera.getWorldDirection(_camD);
+  const facing = _camD.dot(sunDir); _sunW.project(camera);
+  gradeU.uSunUV.value.set(_sunW.x * .5 + .5, _sunW.y * .5 + .5); gradeU.uAspect.value = camera.aspect;
+  gradeU.uSunOn.value = facing > 0 ? THREE.MathUtils.smoothstep(facing, .3, .6) * (1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(_sunW.x), Math.abs(_sunW.y)), .95, 1.08)) : 0;
+}
 const lumOf = v => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 function applyGrade(k) {    // ease the live grade toward the stop's target (k = 1: jump)
   for (const key in gradeTo) {
@@ -1012,6 +1049,8 @@ function applyGrade(k) {    // ease the live grade toward the stop's target (k =
   gradeU.uWB.value.fromArray(n(g.wb)); gradeU.uSh.value.fromArray(n(g.sh)); gradeU.uHi.value.fromArray(n(g.hi));
   gradeU.uSat.value = g.sat; gradeU.uPow.value = g.pow; gradeU.uLSat.value = g.lsat; gradeU.uOlive.value = g.olive; gradeU.uDehaze.value = g.dehaze;
   gradeU.uClar.value = g.clar; gradeU.uND.value = g.nd; gradeU.uVig.value = g.vig; gradeU.uLutK.value = g.lut;
+  gradeU.uCon.value = g.con; gradeU.uBlk.value = g.blk; gradeU.uSky.value = g.sky; gradeU.uFlare.value = g.flare; gradeU.uHal.value = g.hal; gradeU.uGrain.value = g.grain;
+  scene.fog.density = 0.00085 * g.fog; bloom.strength = 0.26 * g.bloom; CINE.mist = g.mist; CINE.shaft = g.shaft; CINE.spread = g.spread;
 }
 applyGrade(1);
 // optional creative LUT (33³ .cube exported from Premiere Lumetri / Resolve), applied in display space: ?lut=<url> or GRADE_LUT
@@ -1033,7 +1072,10 @@ sizeAll();
 // ---------------------------------------------------------------- camera stops + controls
 const STOPS = {
   riverbank: { label: 'Riverbank', p: [54, -30, 1.9], t: [6, 6, 6.8], fov: 40, ext: 150, ev: 1.0, g: { wb: [1.02, 1, 0.97] } },
-  ghat: { label: 'Ghat at sunrise', p: [12.5, 1.5, 5.45], t: [120, -32, 9.5], fov: 48, ext: 140, ev: 0.82, g: { wb: [1.05, 1, 0.92], lsat: 1.18, nd: 0.55 } },
+  // a film sunrise: rays held round the sun (no veil), log contrast, cool sky away from a hot sun, anamorphic flare, halation, grain
+  ghat: { label: 'Ghat at sunrise', p: [12.5, 1.5, 5.45], t: [120, -32, 9.5], fov: 48, ext: 140, ev: 0.62,
+    g: { wb: [1.04, 1, 0.94], sat: 1.05, pow: 1.12, lsat: 1.25, sh: [0.86, 0.97, 1.16], hi: [1.14, 1, 0.82], olive: 0.12, clar: 0.32, nd: 0.7, vig: 0.5,
+         con: 0.45, blk: 0.025, sky: 0.9, flare: 1, hal: 1, grain: 1.6, fog: 0.4, mist: 0.6, bloom: 1.1, shaft: 0.6, spread: 0 } },
   street: { label: 'Main street', p: [-10.6, -62, 5.35], t: [-10.4, 10, 6.6], fov: 50, ext: 120, ev: 1.8, g: { wb: [1.03, 1, 0.95], sh: [1, 1, 1], pow: 1.08 } },
   piers: { label: 'Unfinished bridge', p: [24, 28, 4.8], t: [88, 62, 4.5], fov: 42, ext: 140, g: { wb: [1.03, 1, 0.95] } },
   fields: { label: 'Fields', p: [-112, -66, 5.6], t: [-170, -100, 3.2], fov: 44, ext: 140, g: { olive: 0.06, lsat: 1.15 } },
@@ -1290,7 +1332,7 @@ function frame() {
     if (fly.t >= 1) fly = null;
   }
   renderer.toneMappingExposure += (evTarget - renderer.toneMappingExposure) * Math.min(1, dt * 1.5);
-  gradeU.uExp.value = renderer.toneMappingExposure; applyGrade(Math.min(1, dt * 1.5)); if (saveReq) gradeU.uLutK.value = 0;
+  gradeU.uExp.value = renderer.toneMappingExposure; applyGrade(Math.min(1, dt * 1.5)); placeSunUV(); if (saveReq) gradeU.uLutK.value = 0;
   { // near plane follows height above ground: far more depth precision where it matters
     const agl = camera.position.y - Math.max(0, groundAt(camera.position.x, -camera.position.z));
     const want = THREE.MathUtils.clamp(agl * 0.22, 0.4, 25);
@@ -1436,7 +1478,7 @@ function prefetchLab() {
 }
 window.__v = { THREE, scene, camera, goStop, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
   saveFrame, gradeNow, gradeTo, applyGrade, gradeU,
-  effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap } };
+  effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE };
 // fetch the later modules while the campus installs, rather than one after another
 const realismM = Q.has('noRealism') ? null : import('./realism.js'), aaaM = Q.has('noAAA') ? null : import('./aaa.js');
 const playerM = RENDER || Q.has('noPlayer') ? null : import('./player.js');

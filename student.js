@@ -19,11 +19,12 @@ export async function loadStudent({ THREE, GLTFLoader, MeshoptDecoder }) {
   const rig = new THREE.Group(); rig.add(model); rig.visible = false;
   // a cool fresnel rim, and (uFill, set by the village while you play) a soft camera-side fill so the student never turns
   // into a silhouette in shade. Done in the student's own shader: real lights would relight, and recompile, every material.
-  const uFill = { value: 0 };
+  const uFill = { value: 0 }, uBack = { value: 0 }, uSunW = { value: new THREE.Vector3(0, 1, 0) };   // uBack: the backlit look (story's sunrise shots)
   model.traverse(o => { if (o.isMesh && o.material) { o.material.customProgramCacheKey = () => 'student'; o.material.onBeforeCompile = sh => {
-    sh.uniforms.uFill = uFill;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFill;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fr=pow(1.-clamp(dot(normalize(vViewPosition),-normal)*-1.,0.,1.),3.);\ntotalEmissiveRadiance+=vec3(.55,.68,.85)*fr*(.10+.22*uFill)+diffuseColor.rgb*vec3(1.,.95,.88)*uFill*(.35+.65*max(dot(normal,normalize(-vViewPosition)),0.));'); }; } });
+    sh.uniforms.uFill = uFill; sh.uniforms.uBack = uBack; sh.uniforms.uSunW = uSunW;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFill, uBack; uniform vec3 uSunW;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fr=pow(1.-clamp(dot(normalize(vViewPosition),-normal)*-1.,0.,1.),3.);\ntotalEmissiveRadiance+=vec3(.55,.68,.85)*fr*(.10+.22*uFill)+diffuseColor.rgb*vec3(1.,.95,.88)*uFill*(.35+.65*max(dot(normal,normalize(-vViewPosition)),0.));\nif(uBack>0.){vec3 sv=normalize((viewMatrix*vec4(uSunW,0.)).xyz);totalEmissiveRadiance+=vec3(1.,.6,.27)*pow(fr,.75)*smoothstep(-.15,.55,dot(normal,sv))*uBack*2.4;}');   // warm sun rim, only on the edges toward the sun
+  }; } });
   const FACE = -Math.PI / 2;   // the model looks down its own +X
 
   const mixer = new THREE.AnimationMixer(model);
@@ -126,5 +127,5 @@ export async function loadStudent({ THREE, GLTFLoader, MeshoptDecoder }) {
     swing(B.Spine1, Y, headA * .3); swing(B.Head, Y, headA * .7);
     if (still > 1.5) swing(B.Hips, X, Math.sin(still * .55) * .02 * Math.min(1, still - 1.5));   // weight shifting foot to foot
   }
-  return { rig, model, FACE, animate, S, fill: uFill, look, NAT };
+  return { rig, model, FACE, animate, S, fill: uFill, back: uBack, sunW: uSunW, look, NAT };
 }

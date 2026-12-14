@@ -13,7 +13,7 @@ export async function installPlayer(v) {
     for (const [dx, dy] of [[0, 0], [.28, 0], [-.28, 0], [0, .28], [0, -.28]]) if (cg.wallAt(xb + dx, yb + dy)) return true; return false; };
 
   const ST = await loadStudent({ THREE, GLTFLoader, MeshoptDecoder });
-  const { rig, model, FACE } = ST; scene.add(rig);
+  const { rig, model, FACE } = ST; scene.add(rig); ST.sunW.value.copy(v.sunDir);
   // soft contact shadow + a camera-side fill and a cool rim so he never turns into a silhouette in shade
   const blobC = document.createElement('canvas'); blobC.width = blobC.height = 64;
   { const g = blobC.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
@@ -71,6 +71,7 @@ export async function installPlayer(v) {
 
   function start(at, opts = {}) {
     const sp = at || { xb: -50, yb: 6 };
+    if (ST.back.value) P.backlit(false);
     P.story = !!opts.story; P.holdCam = false; P.drive = null; for (const k in keys) keys[k] = false;
     pos.copy(toThree(sp.xb, sp.yb, ground(sp.xb, sp.yb)));
     const d = new THREE.Vector3().subVectors(door, pos); yaw = camYaw = Math.atan2(d.x, d.z);
@@ -95,6 +96,7 @@ export async function installPlayer(v) {
   // the view the ITI button glides to before handing control to the student, facing the door
   P.viewFor = sp => { const at = toThree(sp.xb, sp.yb, ground(sp.xb, sp.yb)), d = new THREE.Vector3().subVectors(door, at); return viewAt(at, Math.atan2(d.x, d.z)); };
   function stop() {
+    if (ST.back.value) P.backlit(false);
     P.active = false; rig.visible = beam.visible = blob.visible = false; ST.fill.value = 0; P.drive = null; P.story = false; P.holdCam = false;
     hud.style.display = exitBtn.style.display = 'none'; orbit.enabled = true; document.exitPointerLock?.();
     orbit.target.copy(pos).add(new THREE.Vector3(0, 1.4, 0)); orbit.update();
@@ -102,6 +104,8 @@ export async function installPlayer(v) {
   exitBtn.onclick = stop;
   P.start = start; P.stop = stop;
   // story mode: walk a path of Blender (x, y) points; face a point; where the student is
+  // story: the backlit look against the sunrise (warm sun rim, less fill and sky light), and back
+  P.backlit = on => { ST.back.value = on ? 1 : 0; ST.fill.value = on ? .04 : .28; model.traverse(o => { if (o.isMesh && o.material) o.material.envMapIntensity = on ? .3 : .85; }); };
   P.walk = path => new Promise(done => { P.drive = { path, i: 0, done }; });
   P.face = (xb, yb) => { const t = toThree(xb, yb, 0); yaw = camYaw = Math.atan2(t.x - pos.x, t.z - pos.z); rig.rotation.y = yaw + FACE; };
 

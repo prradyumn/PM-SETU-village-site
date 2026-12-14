@@ -34,11 +34,12 @@ export function installStory(v) {
   const css = document.createElement('style');
   css.textContent = `
     .st{position:fixed;inset:0;z-index:60;pointer-events:none;font-family:Inter,system-ui,sans-serif;color:#f5f0e6}
-    .st-bar{position:absolute;left:0;right:0;height:9vh;background:#000;transition:transform 1.2s cubic-bezier(.6,0,.2,1)}
+    .st{--bar:clamp(5vh,calc((100vh - 100vw / 2.39) / 2),16vh)}
+    .st-bar{position:absolute;left:0;right:0;height:var(--bar);background:#000;transition:transform 1.2s cubic-bezier(.6,0,.2,1)}
     .st-bar.t{top:0;transform:translateY(-100%)} .st-bar.b{bottom:0;transform:translateY(100%)}
     .st.on .st-bar{transform:none}
     .st-fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .5s ease}
-    .st-sub{position:absolute;left:50%;bottom:calc(9vh + 22px);transform:translateX(-50%);width:min(900px,88vw);text-align:center;opacity:0;transition:opacity .35s}
+    .st-sub{position:absolute;left:50%;bottom:max(14px,calc(var(--bar) / 2 - 34px));transform:translateX(-50%);width:min(900px,88vw);text-align:center;opacity:0;transition:opacity .35s}
     .st-sub.on{opacity:1}
     .st-sub .hi{font:600 clamp(17px,2.1vw,25px)/1.45 ${DEV};text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 18px rgba(0,0,0,.5)}
     .st-sub .en{margin-top:4px;font:500 clamp(13px,1.35vw,16px)/1.4 Inter,system-ui,sans-serif;opacity:.86;text-shadow:0 1px 3px rgba(0,0,0,.9)}
@@ -46,7 +47,7 @@ export function installStory(v) {
     .st-title.on{opacity:1}
     .st-title .hi{font:600 clamp(26px,3.4vw,44px)/1.3 ${DEV};letter-spacing:.02em;text-shadow:0 1px 3px rgba(0,0,0,.55),0 2px 18px rgba(0,0,0,.6)}
     .st-title .en{margin-top:8px;font:500 clamp(12px,1.2vw,15px)/1.3 Inter,system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;opacity:.92;text-shadow:0 1px 3px rgba(0,0,0,.7)}
-    .st-skip{position:absolute;right:18px;top:calc(9vh + 14px);pointer-events:auto;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(10,12,11,.45);backdrop-filter:blur(8px);color:#f5f0e6;font:500 13px Inter,system-ui,sans-serif;cursor:pointer;opacity:0;transition:opacity .6s}
+    .st-skip{position:absolute;right:18px;top:max(12px,calc(var(--bar) / 2 - 17px));pointer-events:auto;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(10,12,11,.45);backdrop-filter:blur(8px);color:#f5f0e6;font:500 13px Inter,system-ui,sans-serif;cursor:pointer;opacity:0;transition:opacity .6s}
     .st.on .st-skip{opacity:.85}
     .st-end{position:absolute;inset:0;display:grid;place-content:center;gap:22px;text-align:center;background:radial-gradient(ellipse at center,rgba(0,0,0,.25),rgba(0,0,0,.7));opacity:0;transition:opacity 1.2s;pointer-events:none}
     .st-end.on{opacity:1;pointer-events:auto} .st.ended .st-skip{opacity:0;pointer-events:none}
@@ -162,7 +163,7 @@ export function installStory(v) {
   const tickBridge = dt => { if (bridge && bridge.on && bridge.tick) bridge.tick(dt); };
 
   // ---------------------------------------------------------------- the film
-  const GHAT_SPOT = { xb: 15.5, yb: 0.6 }, STREET = [{ xb: -10.6, yb: -46 }, [[-10.6, -38], [-10.6, -30]]];   // clear of the cart at y -53..-51
+  const GHAT_SPOT = { xb: 18.3, yb: 0.6 }, STREET = [{ xb: -10.6, yb: -46 }, [[-10.6, -38], [-10.6, -30]]];   // clear of the cart at y -53..-51
   // walk a path, but never let a blocked path stall the film: after maxMs the student is simply where the path ends
   async function walkTo(id, P, path, maxMs) { await race(id, Promise.race([P.walk(path), new Promise(r => setTimeout(r, maxMs))])); if (P.drive) { P.drive = null; } }
   async function film(id) {
@@ -175,7 +176,8 @@ export function installStory(v) {
     const m = music(); if (m && !m.missing) { m.currentTime = 0; m.volume = .7; m.play().catch(() => {}); }
 
     // 1 · dawn on the ghat, the title
-    dolly('ghat', .05, 11); await fade(id, 0, 1400);
+    // from the river side of the ghat's fence: the sun, the flare, the factory chimney's smoke, the river holding all of it
+    v.goStop('ghat', true); pose([15.6, 0.4, 5.2], [120, -30, 20], 50, [16.3, 0.15, 5.15], 12); await fade(id, 0, 1400);
     showTitle('बिहार · सुबह 5:40', 'Bihar · 5:40 am'); await wait(id, 4200); showTitle(null); await wait(id, 1200);
     // 2 · the hook: the bridge that was never finished
     await fade(id, 1); dolly('piers', .2, 14); await fade(id, 0, 900);
@@ -184,8 +186,9 @@ export function installStory(v) {
     await fade(id, 1); v.goStop('street', true); P.start(STREET[0], { story: true }); P.face(-10.5, 0); followStudent(); await fade(id, 0, 700);
     await Promise.all([say(id, 'ravi'), walkTo(id, P, STREET[1], 14000)]);
     // 4 · on the ghat, looking across at the factory
-    await fade(id, 1); v.goStop('ghat', true); P.start(GHAT_SPOT, { story: true }); P.face(120, -32); P.holdCam = true;
-    pose([11.98, 0.75, 5.6], [120, -32, 8.5], 46, [12.6, 0.67, 5.55], 14); await fade(id, 0, 700);   // over his right shoulder, the factory beyond
+    await fade(id, 1); v.goStop('ghat', true); P.start(GHAT_SPOT, { story: true }); P.face(120, -27); P.holdCam = true; P.backlit(true);
+    // low, behind him on the river side of the ghat's fence: his silhouette against the glinting water, the sun and the factory beyond
+    pose([15.4, 0.9, 4.6], [120, -27, 18], 46, [15.8, 0.75, 4.58], 14); await fade(id, 0, 700);
     await wait(id, 900); await say(id, 'factory');
     // 5 · the poster on the street wall
     await fade(id, 1); P.stop(); v.goStop('street', true); const ps = await makePoster(); scene.add(ps.mesh);

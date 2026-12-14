@@ -7,9 +7,9 @@ export function installRealism(v) {
 
   // ---- sun shafts: radial light scattering from the sun's screen position, masked by the bright sky
   const shafts = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(.5, .5) }, uAmt: { value: 0 }, uAspect: { value: 1 } },
+    uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(.5, .5) }, uAmt: { value: 0 }, uAspect: { value: 1 }, uSpread: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uAmt, uAspect; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uAmt, uAspect, uSpread; varying vec2 vUv;
       void main(){
         vec4 base = texture2D(tDiffuse, vUv);
         if (uAmt < .001) { gl_FragColor = base; return; }
@@ -17,7 +17,7 @@ export function installRealism(v) {
         for (int i = 0; i < 36; i++) { p -= d; vec3 s = texture2D(tDiffuse, p).rgb;
           float l = dot(s, vec3(.2126,.7152,.0722)); acc += s * smoothstep(.72, 1.35, l) * decay; decay *= .955; }
         vec2 q = (vUv - uSun) * vec2(uAspect, 1.); float fall = exp(-dot(q, q) * 2.2);
-        gl_FragColor = vec4(base.rgb + acc * (1. / 36.) * uAmt * vec3(1., .86, .66) * (.35 + .65 * fall), base.a);
+        gl_FragColor = vec4(base.rgb + acc * (1. / 36.) * uAmt * vec3(1., .86, .66) * (.35 * uSpread + .65 * fall), base.a);   // spread: the scattered glow over the whole frame (0 keeps it round the sun)
       }`,
   });
   // shafts work on scene-linear light: before the output transform (OutputPass, or the village's grade pass that replaces it)
@@ -32,8 +32,8 @@ export function installRealism(v) {
     const facing = camDir.dot(v.sunDir);                 // only when looking roughly toward the sun
     sunW.project(camera);
     shafts.uniforms.uSun.value.set(sunW.x * .5 + .5, sunW.y * .5 + .5);
-    shafts.uniforms.uAmt.value = THREE.MathUtils.smoothstep(facing, .15, .7) * 1.1;
-    shafts.uniforms.uAspect.value = camera.aspect;
+    shafts.uniforms.uAmt.value = THREE.MathUtils.smoothstep(facing, .15, .7) * 1.1 * (v.cine?.shaft ?? 1);
+    shafts.uniforms.uAspect.value = camera.aspect; shafts.uniforms.uSpread.value = v.cine?.spread ?? 1;
     // facing away from the sun there's nothing to add: skip the full-screen copy and leave the image where it is
     shafts.needsSwap = shafts.uniforms.uAmt.value >= .001;
     if (shafts.needsSwap) render0(...a);
@@ -42,9 +42,9 @@ export function installRealism(v) {
   // ---- river mist: soft drifting layers hugging the water, fading near the camera so no edges show
   const mistMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { uT: { value: 0 }, uCam: { value: new THREE.Vector3() } },
+    uniforms: { uT: { value: 0 }, uCam: { value: new THREE.Vector3() }, uK: { value: 1 } },
     vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vW = (modelMatrix*vec4(position,1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW,1.); }',
-    fragmentShader: `uniform float uT; uniform vec3 uCam; varying vec2 vUv; varying vec3 vW;
+    fragmentShader: `uniform float uT, uK; uniform vec3 uCam; varying vec2 vUv; varying vec3 vW;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
         return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
@@ -53,7 +53,7 @@ export function installRealism(v) {
         float m = n(p) * .55 + n(p * 2.3 + 7.) * .3 + n(p * 5.1 - 3.) * .15;
         float edge = smoothstep(0., .22, vUv.x) * smoothstep(1., .78, vUv.x) * smoothstep(0., .08, vUv.y) * smoothstep(1., .92, vUv.y);
         float near = smoothstep(18., 70., distance(vW, uCam));
-        float a = smoothstep(.42, .85, m) * edge * near * .16;
+        float a = smoothstep(.42, .85, m) * edge * near * .16 * uK;
         gl_FragColor = vec4(vec3(.86, .89, .9), a);
       }`,
   });
@@ -68,6 +68,6 @@ export function installRealism(v) {
   }
   const mist = new THREE.Mesh(mergeGeometries(sheets), mistMat); mist.renderOrder = 3; mist.userData.noReflect = true;
   scene.add(mist);
-  mist.onBeforeRender = () => { mistMat.uniforms.uT.value = performance.now() / 1000; mistMat.uniforms.uCam.value.copy(camera.position); };
+  mist.onBeforeRender = () => { mistMat.uniforms.uT.value = performance.now() / 1000; mistMat.uniforms.uCam.value.copy(camera.position); mistMat.uniforms.uK.value = v.cine?.mist ?? 1; };
   return { shafts, mist };
 }
