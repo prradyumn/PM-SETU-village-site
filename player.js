@@ -148,7 +148,7 @@ export async function installPlayer(v) {
     want3.y = Math.max(want3.y, ground(want3.x, -want3.z) + 0.45);
     camPos.lerp(want3, Math.min(1, dt * 7)); look.lerp(head, Math.min(1, dt * 10));
     camera.position.copy(camPos); camera.lookAt(look);
-    const fv = 50 + run * 7; fov += (fv - fov) * Math.min(1, dt * 3); camera.fov = fov; camera.updateProjectionMatrix();
+    const run = THREE.MathUtils.clamp((speedS - 1.6) / 2.8, 0, 1), fv = 50 + run * 7; fov += (fv - fov) * Math.min(1, dt * 3); camera.fov = fov; camera.updateProjectionMatrix();
     P.focus.copy(pos);
   };
 
