@@ -358,6 +358,26 @@ function groundAtT(xb, yb) {
   const i = Math.max(0, Math.min(hm0.nx - 1, Math.round((xb - hm0.x0) / hm0.d))), j = Math.max(0, Math.min(hm0.ny - 1, Math.round((yb - hm0.y0) / hm0.d)));
   return HZ[j * hm0.nx + i];
 }
+// rust on corrugated tin, shutters, pumps and poles: orange-brown runs down from edges and fixings, blooms on flat tops
+const RUSTY = { tin: .6, shutter_a: .45, shutter_b: .45, shutter_c: .45, pump: .5, drain: .35, pole: .3, metal: .28 };
+function rust(mat, amt) {
+  patch(mat, 'rust' + amt.toFixed(2), sh => {
+    sh.uniforms.tGr = U(tex('plaster_peel'));
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpR; varying vec3 vWnR;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWpR = (modelMatrix * vec4(transformed, 1.0)).xyz; vWnR = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpR; varying vec3 vWnR; uniform sampler2D tGr;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          float vert = 1.0 - abs(vWnR.y);
+          vec2 q = abs(vWnR.x) > abs(vWnR.z) ? vWpR.zy : vWpR.xy;
+          float blot = texture2D(tGr, mix(q, vWpR.xz, 1.0 - vert) * 0.13).g;
+          float runs = texture2D(tGr, vec2(q.x * 1.7, q.y * 0.05) + 0.31).g;
+          float r = (1.0 - smoothstep(0.26, 0.5, runs)) * vert * 0.7 + (1.0 - smoothstep(0.3, 0.52, blot)) * 0.6;
+          vec3 rc = mix(vec3(0.30, 0.13, 0.05), vec3(0.56, 0.30, 0.12), blot);
+          diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(r * ${amt.toFixed(2)}, 0.0, 0.8));
+        }`);
+  });
+}
 // rain streaks from the top, splash-back dirt and damp at the foot of walls, large-scale blotches: breaks the tiled look
 function grime(mat, amt) {
   patch(mat, 'grime' + amt.toFixed(2), sh => {
@@ -375,6 +395,10 @@ function grime(mat, amt) {
           float g = foot * 0.5 + (1.0 - smoothstep(0.30, 0.62, streak)) * vert * 0.22 + (1.0 - smoothstep(0.25, 0.6, blot)) * 0.08;
           vec3 dirt = mix(vec3(0.50, 0.46, 0.40), vec3(0.36, 0.38, 0.30), foot);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * dirt * 1.6, clamp(g * ${amt.toFixed(2)}, 0.0, 0.85));
+          // close up (walking past a wall), fine pores and speckle that the tiling texture is too soft to hold
+          float near = 1.0 - smoothstep(2.5, 11.0, length(vWp - cameraPosition));
+          if (near > ${Q.has('noDetail') ? '2.0' : '0.0'}) { float det = texture2D(tGr, q * 2.7).g * 0.6 + texture2D(tGr, q * 7.3 + 0.37).g * 0.4;
+            diffuseColor.rgb *= mix(1.0, 0.86 + 0.28 * det, near * 0.75); }
         }`);
   });
 }
@@ -431,6 +455,8 @@ function buildGroup(groupName, lm, lmScale) {
     });
     if (m.tex && NORMALS[m.tex]) { mat.normalMap = tex(m.tex + '_n', 'jpg', false); mat.normalScale = new THREE.Vector2(NORMALS[m.tex], NORMALS[m.tex]); }
     if (GRIMY.test(mname)) grime(mat, mname.startsWith('pl_') ? 1.0 : 0.6);
+    else if (/^(wood|door_)/.test(mname)) grime(mat, .4);
+    if (RUSTY[mname] && !Q.has('noRust')) rust(mat, RUSTY[mname]);
     if (WET.test(mname)) wetStone(mat);
     if (mname === 'net') {
       const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
@@ -614,6 +640,13 @@ water.material.fragmentShader = water.material.fragmentShader
     float rangeW=length(eye-worldPosition.xyz);
     float calm=mix(.93,.34,smoothstep(25.,420.,rangeW));
     vec3 surfaceNormal=normalize(noise.xzy*vec3(calm,1.,calm));
+    // the current: a second set of ripples carried downstream (+y), stretched along the flow, fastest mid-channel
+    if(uGlint>-1. && rangeW<520.){
+    float midc=1.-smoothstep(.2,1.,abs(xb-centre)/radius);
+    vec2 fuv=vec2(xb*.045,(yb-time*(1.1+2.2*midc))*.022);
+    vec3 fn=texture2D(normalSampler,fuv).xyz*2.-1.+texture2D(normalSampler,fuv*2.3+vec2(.37,.11)).xyz-.5;
+    surfaceNormal=normalize(surfaceNormal+vec3(fn.x,0.,fn.y*.6)*.32*(1.-smoothstep(60.,520.,rangeW)));
+    }
     float froth=0., shade=1.;
     // Select the closest rectangular 3.2 x 6.4 m shaft. The wake narrows
     // at the lee edge and fans out downstream. No geometry above the water.
@@ -657,14 +690,82 @@ water.material.fragmentShader = water.material.fragmentShader
     vec3 R=reflect(-sunDirection,surfaceNormal);
     float sheen=pow(max(0.,dot(R,eyeDirection)),38.);
     waterLight+=shadow*(specularLight*.71+sunColor*.12*sheen);
+    // glitter: tiny facets that catch the sun, a path of sparks towards it (HDR, so the bloom makes them twinkle);
+    // faded with distance before they shrink under a pixel and shimmer
+    if(uGlint>0. && rangeW<260.){
+      vec2 gp=vec2(xb,yb);
+      vec3 gn=texture2D(normalSampler,gp*.83+vec2(time*.23,-time*.37)).xyz+texture2D(normalSampler,gp*1.9+vec2(-time*.31,time*.2)).xyz-1.;
+      vec3 gN=normalize(surfaceNormal+vec3(gn.x,0.,gn.y)*.42);
+      float gl=pow(max(0.,dot(reflect(-sunDirection,gN),eyeDirection)),700.);
+      float near=1.-smoothstep(40.,260.,rangeW);
+      waterLight+=sunColor*gl*near*shadow*cover*7.*uGlint;
+    }
     waterLight=mix(waterLight*shade,vec3(.73,.68,.55)*(.63+.37*shadow),froth);
     gl_FragColor=vec4(waterLight,alpha*max(cover,shoreFoam));`);
-water.material.fragmentShader = 'uniform vec3 uWade;\n' + water.material.fragmentShader;
+water.material.fragmentShader = 'uniform vec3 uWade; uniform float uGlint;\n' + water.material.fragmentShader;
 const wadeU = water.material.uniforms.uWade = { value: new THREE.Vector3() };
+water.material.uniforms.uGlint = { value: Q.has('noFlow') ? -2 : Q.has('noGlint') ? 0 : 1 };
 scene.add(water);
 
 // ---------------------------------------------------------------- vegetation
 const uTime = { value: 0 };
+
+// ---------------------------------------------------------------- village life: boats ride the river, cloth stirs in the wind
+// Each material is one merged mesh, so every boat and every hanging cloth is found as a piece of it (vertices welded by
+// position, then joined by shared triangles and by touching bounds) and gets its own pivot: a boat on the water heaves,
+// rolls and pitches about its centre; a cloth swings from its top edge. Beached boats stay put.
+function lifePieces(geo, gap) {
+  const P = geo.attributes.position.array, n = P.length / 3, I = geo.index.array, par = new Int32Array(n).map((_, i) => i);
+  const find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, join = (a, b) => { a = find(a); b = find(b); if (a !== b) par[b] = a; };
+  const seen = new Map();
+  for (let i = 0; i < n; i++) { const k = `${Math.round(P[i * 3] * 200)},${Math.round(P[i * 3 + 1] * 200)},${Math.round(P[i * 3 + 2] * 200)}`; const j = seen.get(k); if (j === undefined) seen.set(k, i); else join(j, i); }
+  for (let k = 0; k < I.length; k += 3) { join(I[k], I[k + 1]); join(I[k], I[k + 2]); }
+  const box = new Map();
+  for (let i = 0; i < n; i++) { const r = find(i); let b = box.get(r); if (!b) box.set(r, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]);
+    for (let a = 0; a < 3; a++) { b[a] = Math.min(b[a], P[i * 3 + a]); b[a + 3] = Math.max(b[a + 3], P[i * 3 + a]); } }
+  const roots = [...box.keys()];                    // touching pieces (a seat in a hull, a cloth's hem) are one thing
+  for (let x = 0; x < roots.length; x++) for (let y = x + 1; y < roots.length; y++) {
+    const A = box.get(roots[x]), B = box.get(roots[y]);
+    if (A[0] - gap < B[3] && B[0] - gap < A[3] && A[1] - gap < B[4] && B[1] - gap < A[4] && A[2] - gap < B[5] && B[2] - gap < A[5]) join(roots[x], roots[y]);
+  }
+  const fin = new Map();
+  for (const [r, b] of box) { const f = find(r); const c = fin.get(f); if (!c) fin.set(f, b.slice()); else for (let a = 0; a < 3; a++) { c[a] = Math.min(c[a], b[a]); c[a + 3] = Math.max(c[a + 3], b[a + 3]); } }
+  return { of: i => fin.get(find(i)), count: fin.size };
+}
+function addLife(mesh, kind) {
+  if (!mesh || new URLSearchParams(location.search).has('noLife')) return 0;
+  const geo = mesh.geometry, n = geo.attributes.position.count, piv = new Float32Array(n * 4), pc = lifePieces(geo, kind === 'boat' ? .3 : .05);
+  for (let i = 0; i < n; i++) {
+    const b = pc.of(i), cx = (b[0] + b[3]) / 2, cz = (b[2] + b[5]) / 2, xb = cx, yb = -cz;
+    const ph = (Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453 % 1 + 1) % 1 * 6.283;
+    let on = 1;
+    if (kind === 'boat') { const centre = 75 + 12 * Math.sin(yb / 90), radius = 34 + 4 * Math.sin(yb / 61 + 1.3); on = Math.abs(xb - centre) < radius - .6 && b[1] < .4 ? 1 : 0; }
+    piv.set([cx, kind === 'boat' ? (b[1] + b[4]) / 2 : b[4], cz, on ? ph : -1], i * 4);
+  }
+  geo.setAttribute('aPiv', new THREE.BufferAttribute(piv, 4));
+  patch(mesh.material, 'life_' + kind, sh => {
+    sh.uniforms.uTime = uTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPiv; uniform float uTime;')
+      .replace('#include <begin_vertex>', kind === 'boat' ? `#include <begin_vertex>
+        if (aPiv.w >= 0.) {
+          float t = uTime, ph = aPiv.w; vec3 q = transformed - aPiv.xyz;
+          float rl = .045 * sin(t * .93 + ph * 2.3) + .015 * sin(t * 2.1 + ph), pt = .022 * sin(t * 1.27 + ph);
+          q.xy = mat2(cos(rl), sin(rl), -sin(rl), cos(rl)) * q.xy;
+          q.zy = mat2(cos(pt), sin(pt), -sin(pt), cos(pt)) * q.zy;
+          transformed = aPiv.xyz + q + vec3(0., .03 * sin(t * 1.1 + ph) + .015 * sin(t * 1.9 + ph * 1.7), 0.);
+        }` : `#include <begin_vertex>
+        {
+          float t = uTime, ph = aPiv.w, h = max(aPiv.y - transformed.y, 0.);
+          float gust = .55 + .45 * sin(t * .37 + ph * .5) * sin(t * .23 + 1.3);
+          float sw = (sin(t * 1.7 + ph + transformed.x * .6) * .6 + sin(t * 3.1 + ph * 1.3 + transformed.z * .9) * .4) * gust;
+          float fl = sin(t * 6.3 + h * 5. + ph + transformed.x * 2.) * .012 * gust;
+          transformed.xz += vec2(.84, .54) * (.035 * gust + .045 * sw) * h * h + vec2(-.54, .84) * fl * h;
+        }`);
+  });
+  return pc.count;
+}
+const LIFE = { boats: addLife(builtG.getObjectByName('boat_wood'), 'boat'),
+  cloth: ['cloth_a', 'cloth_b', 'cloth_c', 'cloth_d'].reduce((s, k) => s + addLife(builtG.getObjectByName(k), 'cloth'), 0) };
 function vegMaterial(opts, windAmp, flutter, far = 0) {
   const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.78, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.45 }, opts));
   m.customProgramCacheKey = () => `veg${windAmp}_${flutter}_${far}`;
@@ -921,6 +1022,39 @@ composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); bvec4 bad = bvec4(isnan(c.x)||isinf(c.x), isnan(c.y)||isinf(c.y), isnan(c.z)||isinf(c.z), isnan(c.w)||isinf(c.w)); if (any(bad)) c = vec4(0.0,0.0,0.0,1.0); gl_FragColor = vec4(min(c.rgb, vec3(64.0)), c.a); }' }));
 // bloom only on what really glows (sun, glints, lamps): a low threshold lays a milky veil over every sunlit wall
+// depth of field for the story's close shots: a 32-tap golden-angle gather on N8AO's resolved depth, focus at a world
+// point. Off (and free) unless the story turns it on; before the bloom so out-of-focus highlights bloom into discs.
+const dof = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uNear: { value: .1 }, uFar: { value: 1000 }, uFocus: { value: 10 }, uAp: { value: 1 }, uMax: { value: 12 }, uRes: { value: new THREE.Vector2(1, 1) }, uDbg: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float uNear, uFar, uFocus, uAp, uMax, uDbg; uniform vec2 uRes; varying vec2 vUv;
+    float lin(vec2 uv){ float z = texture2D(tDepth, uv).x * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
+    float coc(float z){ return clamp(abs(1. - uFocus / z) * uAp, 0., 1.) * uMax; }
+    void main(){
+      vec4 c0 = texture2D(tDiffuse, vUv); float z0 = lin(vUv), cc = coc(z0);
+      if (uDbg > 0.) { gl_FragColor = vec4(cc / uMax, fract(z0 / 10.), texture2D(tDepth, vUv).x, 1.); return; }
+      if (cc < .5) { gl_FragColor = c0; return; }
+      vec3 acc = c0.rgb; float ws = 1.;
+      for (int i = 0; i < 32; i++) {
+        float fi = float(i), r = sqrt((fi + .5) / 32.) * cc, a = fi * 2.39996;
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * r / uRes;
+        float zs = lin(uv), cs = zs < z0 ? coc(zs) : min(coc(zs), cc);
+        float w = clamp(cs - r + 1., 0., 1.);
+        vec3 s = texture2D(tDiffuse, uv).rgb;
+        w *= 1. + 2. * smoothstep(1.5, 6., dot(s, vec3(.2126, .7152, .0722)));   // bright points dominate their disc: bokeh
+        acc += s * w; ws += w;
+      }
+      gl_FragColor = vec4(acc / ws, c0.a);
+    }` });
+dof.enabled = false; composer.addPass(dof);
+const DOF = { target: null, ap: 0, pass: dof,
+  on(target, ap = 1.2) { DOF.target = target; DOF.ap = ap; dof.enabled = !!ao.enabled && !!ao.beautyRenderTarget?.depthTexture; },
+  off() { DOF.target = null; dof.enabled = false; },
+  tick() { dof.enabled = !!DOF.target && !!ao.enabled && !!ao.beautyRenderTarget?.depthTexture; if (!dof.enabled) return;   // lower tiers (no AO, no depth): no DOF
+    const u = dof.uniforms, rt = ao.beautyRenderTarget; u.tDepth.value = rt.depthTexture; u.uNear.value = camera.near; u.uFar.value = camera.far;
+    const t = DOF.target?.isObject3D ? DOF.target.getWorldPosition(new THREE.Vector3()) : DOF.target;
+    if (t) u.uFocus.value = Math.max(.3, -t.clone().applyMatrix4(camera.matrixWorldInverse).z);
+    u.uAp.value = DOF.ap; u.uRes.value.set(rt.width, rt.height); u.uMax.value = 6 * rt.width / innerWidth; } };
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.26, 0.85, 3.2);
 composer.addPass(bloom);
 // ---------------------------------------------------------------- colour: one pass from scene-linear HDR to the screen
@@ -1332,7 +1466,7 @@ function frame() {
     if (fly.t >= 1) fly = null;
   }
   renderer.toneMappingExposure += (evTarget - renderer.toneMappingExposure) * Math.min(1, dt * 1.5);
-  gradeU.uExp.value = renderer.toneMappingExposure; applyGrade(Math.min(1, dt * 1.5)); placeSunUV(); if (saveReq) gradeU.uLutK.value = 0;
+  gradeU.uExp.value = renderer.toneMappingExposure; applyGrade(Math.min(1, dt * 1.5)); placeSunUV(); DOF.tick(); if (saveReq) gradeU.uLutK.value = 0;
   { // near plane follows height above ground: far more depth precision where it matters
     const agl = camera.position.y - Math.max(0, groundAt(camera.position.x, -camera.position.z));
     const want = THREE.MathUtils.clamp(agl * 0.22, 0.4, 25);
@@ -1478,7 +1612,7 @@ function prefetchLab() {
 }
 window.__v = { THREE, scene, camera, goStop, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
   saveFrame, gradeNow, gradeTo, applyGrade, gradeU,
-  effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE };
+  effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE, life: LIFE, dof: DOF };
 // fetch the later modules while the campus installs, rather than one after another
 const realismM = Q.has('noRealism') ? null : import('./realism.js'), aaaM = Q.has('noAAA') ? null : import('./aaa.js');
 const playerM = RENDER || Q.has('noPlayer') ? null : import('./player.js');

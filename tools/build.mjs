@@ -202,7 +202,11 @@ async function buildLab() {
       // big textures, and small ones without any text on them (lab.js applies the same rule to choose what to request)
       const mats = Object.entries(texOf).filter(([, t]) => t.map === u || t.emit === u).map(([k]) => k);
       const plain = mats.length && mats.every(k => /^(BAKED_metal|BAKED_outside|BAKED_sign_floor_arrow)/.test(k));
-      if ((Math.max(m.width, m.height) >= 1536 || plain) && m.width % 4 === 0 && m.height % 4 === 0) { big.push(u); ktx.push(() => basisu(['-ktx2', '-etc1s', '-q', '230', '-mipmap', '-srgb', '-no_alpha', src, '-output_file', out('lab', 'mesh', u.replace(/\.jpg$/, '.ktx2'))])); }
+      // the floor and walls are smooth baked light: 3072 holds it (the new lab ships 3072 too); 4096 there only costs download
+      const cap = mats.some(k => /^BAKED_(floor|walls)$/.test(k)) && m.width > 3072 ? 3072 : 0;
+      if ((Math.max(m.width, m.height) >= 1536 || plain) && m.width % 4 === 0 && m.height % 4 === 0) { big.push(u); ktx.push(async () => {
+        let ksrc = src; if (cap) { ksrc = path.join(os.tmpdir(), `lab_${u.replace(/\.jpg$/, '')}_${cap}.png`); await sharp(src).resize(cap, cap, { kernel: 'lanczos3' }).png().toFile(ksrc); }
+        return basisu(['-ktx2', '-etc1s', '-q', '230', '-mipmap', '-srgb', '-no_alpha', ksrc, '-output_file', out('lab', 'mesh', u.replace(/\.jpg$/, '.ktx2'))]); }); }
     }
     // the rest load as WebP (lab.js), except the window glow, which WebP makes bigger
     for (const u of used) if (!big.includes(u) && !Object.entries(texOf).some(([k, t]) => /^window_plate/.test(k) && (t.map === u || t.emit === u)))

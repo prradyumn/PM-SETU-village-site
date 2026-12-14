@@ -180,22 +180,22 @@ export function installStory(v) {
     v.goStop('ghat', true); pose([15.6, 0.4, 5.2], [120, -30, 20], 50, [16.3, 0.15, 5.15], 12); await fade(id, 0, 1400);
     showTitle('बिहार · सुबह 5:40', 'Bihar · 5:40 am'); await wait(id, 4200); showTitle(null); await wait(id, 1200);
     // 2 · the hook: the bridge that was never finished
-    await fade(id, 1); dolly('piers', .2, 14); await fade(id, 0, 900);
+    await fade(id, 1); v.dof?.off(); dolly('piers', .2, 14); await fade(id, 0, 900);
     await wait(id, 1200); await say(id, 'hook'); await wait(id, 800);
     // 3 · Ravi walks up the main street
-    await fade(id, 1); v.goStop('street', true); P.start(STREET[0], { story: true }); P.face(-10.5, 0); followStudent(); await fade(id, 0, 700);
+    await fade(id, 1); v.goStop('street', true); P.start(STREET[0], { story: true }); P.face(-10.5, 0); followStudent(); v.dof?.on(P.focus, .55); await fade(id, 0, 700);
     await Promise.all([say(id, 'ravi'), walkTo(id, P, STREET[1], 14000)]);
     // 4 · on the ghat, looking across at the factory
-    await fade(id, 1); v.goStop('ghat', true); P.start(GHAT_SPOT, { story: true }); P.face(120, -27); P.holdCam = true; P.backlit(true);
+    await fade(id, 1); v.goStop('ghat', true); P.start(GHAT_SPOT, { story: true }); P.face(120, -27); P.holdCam = true; P.backlit(true); v.dof?.on(P.focus, .5);   // Ravi sharp, the far bank soft but still readable
     // low, behind him on the river side of the ghat's fence: his silhouette against the glinting water, the sun and the factory beyond
     pose([15.4, 0.9, 4.6], [120, -27, 18], 46, [15.8, 0.75, 4.58], 14); await fade(id, 0, 700);
     await wait(id, 900); await say(id, 'factory');
     // 5 · the poster on the street wall
-    await fade(id, 1); P.stop(); v.goStop('street', true); const ps = await makePoster(); scene.add(ps.mesh);
+    await fade(id, 1); P.stop(); v.goStop('street', true); const ps = await makePoster(); scene.add(ps.mesh); v.dof?.on(ps.mesh, .9);
     pose([ps.wx - 3.6, ps.y - 1.6, ps.gz + 1.75], [ps.wx, ps.y, ps.gz + 2.0], 38, [ps.wx - 2.4, ps.y - 1.0, ps.gz + 1.85], 8);
     await fade(id, 0, 700); await wait(id, 900); await say(id, 'news'); await wait(id, 900);
     // 6 · across the fields towards the campus
-    await fade(id, 1); dolly('fields', .3, 9); await fade(id, 0, 900); await wait(id, 6500);
+    await fade(id, 1); v.dof?.off(); dolly('fields', .3, 9); await fade(id, 0, 900); await wait(id, 6500);
     // 7 · the portal at the ITI's main door: he walks in
     const oldLab = window.__lab;
     await fade(id, 1); v.goStop('iti', true); P.start({ xb: -71.8, yb: -2.6 }, { story: true }); followStudent(); await fade(id, 0, 700);
@@ -225,7 +225,7 @@ export function installStory(v) {
   function cleanup() {
     run++; cancelled?.resolve(); showSub(null); showTitle(null); end.classList.remove('on'); st.classList.remove('ended');
     for (const a of Object.values(audio)) { try { a.pause(); } catch (e) {} }
-    restoreExit?.(); restoreExit = null; v.storyCam = null; orbit.enabled = true; document.body.classList.remove('story'); st.classList.remove('on');
+    restoreExit?.(); restoreExit = null; v.storyCam = null; v.dof?.off(); orbit.enabled = true; document.body.classList.remove('story'); st.classList.remove('on');
     const P = window.__v.play; if (P?.active) P.stop();
     if (curLab) { const L = curLab; curLab = null; L.close(); }
     if (poster) scene.remove(poster.mesh);
