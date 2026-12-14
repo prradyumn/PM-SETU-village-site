@@ -45,7 +45,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.localClippingEnabled = true;
-  renderer.domElement.style.cssText = 'position:absolute;inset:0;display:block';
+  renderer.domElement.style.cssText = 'position:absolute;inset:0;display:block;width:100%;height:100%';   // CSS size, or a Retina canvas shows at 2x and only its top-left quarter is seen
   root.appendChild(renderer.domElement);
   if (entry === 'step') renderer.domElement.style.opacity = 0;
   const ui = document.createElement('div'); ui.className = 'lab-ui';
@@ -789,7 +789,8 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     snapTo: (name) => { fly = null; phase = 'studio'; const v = VIEWS[name]; view = name; camera.position.copy(v.p); controls.target.copy(v.t); camera.fov = v.fov; camera.updateProjectionMatrix(); applyLimits(v); setCut(name === 'inside' ? 0 : 1); controls.enabled = true; },
     goView, transform, assemble, labs, portalState, PT, setBuild, setSweep, setCut, camera, controls, tick, draw, frontCam, card, tracks, sim, curtain,
     step: (k) => { if (anim) { anim.t = k; anim.step(k); } },
-    walker: () => W.ST ? { x: +W.pos.x.toFixed(2), z: +W.pos.z.toFixed(2), on: W.on, view } : null, walkerAim: y => { W.camYaw = y; },
+    walker: () => W.ST ? { x: +W.pos.x.toFixed(2), z: +W.pos.z.toFixed(2), on: W.on, view } : null,
+    debug: () => ({ on: W.on, view, fly: !!fly, ctl: controls.enabled, cam: camera.position.toArray().map(v => +v.toFixed(2)), look: W.look.toArray().map(v => +v.toFixed(2)), pos: W.pos.toArray().map(v => +v.toFixed(2)), rig: W.ST ? W.ST.rig.position.toArray().map(v => +v.toFixed(2)) : null, inScene: W.ST ? !!W.ST.rig.parent : null, busy, phase, pr: renderer.getPixelRatio(), cv: [renderer.domElement.width, renderer.domElement.height, renderer.domElement.style.width, renderer.domElement.style.height], vp: renderer.getViewport(new THREE.Vector4()).toArray(), rt: [rtLab.width, rtLab.height], dpr: devicePixelRatio, win: [innerWidth, innerHeight] }), walkerAim: y => { W.camYaw = y; },
     get anim() { return anim; }, get fly() { return fly; }, get phase() { return phase; },
   };
   return { close };
