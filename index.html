@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="icon" href="data:,">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PM-SETU · River Village</title>
@@ -24,18 +25,20 @@
   #bar{position:fixed;left:50%;top:calc(50% + 22px);width:180px;height:2px;margin-left:-90px;background:rgba(255,255,255,.12)}
   #bar i{display:block;height:100%;width:0;background:#ff7900;transition:width .3s}
   body.render #ui,body.render #title,body.render #hint{display:none}
+  @media(max-width:820px){#ui{bottom:10px;flex-wrap:wrap;gap:4px}#ui button{padding:9px 10px;font-size:12px}#hint{display:none}}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","postprocessing":"https://cdn.jsdelivr.net/npm/postprocessing@6.36.4/build/index.js","n8ao":"https://cdn.jsdelivr.net/npm/n8ao@2.1.1/dist/N8AO.js"}}
 </script>
 </head>
 <body>
-<div id="title"><h1>River Village · Bihar</h1><p>Sunrise over the river. Real-time environment, v1</p></div>
+<div id="title"><h1>River Village · Bihar</h1><p>Winter morning along the river · PM-SETU</p></div>
 <div id="hint">Drag to look · Scroll to move<br>Walk: W A S D, mouse to look, Esc to exit</div>
 <div id="ui"></div>
 <div id="load"><div>Building the village</div></div><div id="bar"><i></i></div>
 <script type="module">
 import * as THREE from 'three';
+import {installWorks} from './industry.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { Water } from 'three/addons/objects/Water.js';
@@ -43,6 +46,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { LUTCubeLoader } from 'three/addons/loaders/LUTCubeLoader.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { N8AOPass } from 'n8ao';
@@ -76,6 +80,9 @@ const maxAniso = renderer.capabilities.getMaxAnisotropy();
 // ---------------------------------------------------------------- helpers
 const texLoader = new THREE.TextureLoader();
 const ktx2 = new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/').detectSupport(renderer);
+// the new ITI campus downloads alongside the village and is installed before the first frame (iti_campus.js)
+const campusPre = Q.has('noCampus') ? null : import('./iti_campus.js').then(m => ({ m, pre: m.prefetchCampus(ktx2) }));
+campusPre?.catch(() => {});
 async function fetchBin(u) {          // gzip'd binaries; works whether or not the host already decompressed them
   const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status);
   let b = new Uint8Array(await r.arrayBuffer());
@@ -167,7 +174,7 @@ const az = meta.sun.az * PI / 180, el = meta.sun.el * PI / 180;
 const sunDirB = [Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)];
 const sunDir = toThree(...sunDirB).normalize();
 const sunCol = new THREE.Color().setRGB(...meta.sun.color);
-const SUN_I = PI * meta.sun.E * 1.3;   // Cycles sun energy, pushed a little for sunrise contrast
+const SUN_I = PI * meta.sun.E * 1.46;   // Cycles sun energy, pushed a little for sunrise contrast
 
 // ---------------------------------------------------------------- sky (same Nishita sky the lightmaps were baked with), stored as RGBE
 async function loadSky() {
@@ -279,15 +286,16 @@ scene.add(cloudMesh);
 // ---------------------------------------------------------------- lights
 const sun = new THREE.DirectionalLight(sunCol, SUN_I);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
+sun.shadow.mapSize.set(2048, 2048);
+// The shadow camera spans 1599 m. Keep bias below a ground-level texel.
+sun.shadow.bias = -0.000055; sun.shadow.normalBias = 0.045;
 const SC = sun.shadow.camera; SC.near = 1; SC.far = 1600;
 scene.add(sun, sun.target);
 let shadowExtent = 140, shadowKey = '';
 const _lv = new THREE.Matrix4().lookAt(new THREE.Vector3(), sunDir.clone().negate(), new THREE.Vector3(0, 1, 0)), _lvi = _lv.clone().invert();
 function placeShadow(center) {
   // snap to texel grid to stop shimmering
-  const texel = 2 * shadowExtent / 4096;
+  const texel = 2 * shadowExtent / sun.shadow.mapSize.x;
   const c = center.clone().applyMatrix4(_lvi);
   c.x = Math.round(c.x / texel) * texel; c.y = Math.round(c.y / texel) * texel; c.applyMatrix4(_lv);
   const key = `${c.x.toFixed(3)},${c.y.toFixed(3)},${c.z.toFixed(3)},${shadowExtent}`;
@@ -385,7 +393,7 @@ function buildGroup(groupName, lm, lmScale) {
     const texName = m.fit || m.tex;
     const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color().setRGB(...m.tint), roughness: m.rough, metalness: m.metal,
-      map: texName ? tex(texName) : null, lightMap: lm, lightMapIntensity: PI * lmScale,
+      map: texName ? tex(texName) : null, lightMap: lm, lightMapIntensity: PI * lmScale * .92,
       side: mname.startsWith('cloth') ? THREE.DoubleSide : THREE.FrontSide,
     });
     if (m.tex && NORMALS[m.tex]) { mat.normalMap = tex(m.tex + '_n', 'jpg', false); mat.normalScale = new THREE.Vector2(NORMALS[m.tex], NORMALS[m.tex]); }
@@ -407,6 +415,7 @@ function buildGroup(groupName, lm, lmScale) {
 const builtG = buildGroup('built', lmTex('built'), meta.lightmaps.built.scale);
 const blocksG = buildGroup('blocks', lmTex('blocks'), meta.lightmaps.blocks.scale);
 scene.add(builtG, blocksG);
+installWorks(THREE, scene, blocksG, tex, U);
 const wirePix = { value: 0.002 };
 { // wires: thin, unlit-ish dark
   for (const g of Object.values(H.geo.wires)) {
@@ -453,7 +462,7 @@ const GX = new Float32Array(unshuffle(chunk(T.GX), 4).buffer), GY = new Float32A
   const splat = plainTex('data/splat.webp');
   const gt = k => tex(ground[k].tex);
   const cropTex = plainTex('data/crop.png', THREE.SRGBColorSpace);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, lightMap: lmTex('terrain'), lightMapIntensity: PI * meta.lightmaps.terrain.scale, map: gt('mud') });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, lightMap: lmTex('terrain'), lightMapIntensity: PI * meta.lightmaps.terrain.scale * .91, map: gt('mud') });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, {
       tMud: U(gt('mud')), tGrass: U(gt('grass')), tSand: U(gt('sand')), tRoad: U(gt('road')), tField: U(gt('field')), tSplat: { value: splat }, tMacro: U(tex('aerial')), tCrop: { value: cropTex },
@@ -464,45 +473,75 @@ const GX = new Float32Array(unshuffle(chunk(T.GX), 4).buffer), GY = new Float32A
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vW; uniform sampler2D tMud, tGrass, tSand, tRoad, tField, tSplat, tMacro, tCrop, nMud, nGrass, nSand, nRoad, nField; float hTerr; uniform float sMud, sGrass, sSand, sRoad, sField;
-      vec3 tri(sampler2D t, vec2 p, float s, float far){
-        vec3 a = texture2D(t, p * s).rgb; vec3 b = texture2D(t, p * s * 0.19 + 0.37).rgb;
-        return mix(a, mix(a, b, 0.5), far);
+      // Two misaligned scales with a slowly varying weight, no extra samplers.
+      vec3 soil(sampler2D t,vec2 p,float s,float blend,float far){
+        vec2 uv=p*s;
+        vec2 rotated=mat2(.8,.6,-.6,.8)*uv;
+        return mix(texture2D(t,uv).rgb,texture2D(t,rotated*.373+.357).rgb,
+                   mix(.12+.53*blend,.68,far));
       }`)
       .replace('#include <map_fragment>', `
-        vec2 wp = vec2(vW.x, -vW.z);
-        float dist = length(vW - cameraPosition);
-        float far = smoothstep(25.0, 140.0, dist);
-        vec4 sp = texture2D(tSplat, vLightMapUv);
-        vec3 c = tri(tMud, wp, sMud, far);
-        c = mix(c, tri(tGrass, wp, sGrass, far), sp.r);
-        c = mix(c, tri(tSand, wp, sSand, far), sp.g);
-        c = mix(c, tri(tRoad, wp, sRoad, far), sp.b);
-        c = mix(c, tri(tField, wp, sField, far) * vec3(0.9, 0.88, 0.85), sp.a);
-        // large scale variation to kill repetition
-        float v = texture2D(tGrass, wp * 0.0071).g * 2.0 - 0.6;
-        c *= mix(0.86, 1.10, clamp(v, 0.0, 1.0));
-        // crops read as solid colour from a distance; far land is real aerial farmland
-        vec4 ct = texture2D(tCrop, vLightMapUv);
-        c = mix(c, ct.rgb, ct.a * smoothstep(35.0, 150.0, dist) * 0.9);
-        vec2 hd = max(vec2(abs(wp.x - 50.0) - 190.0, abs(wp.y) - 200.0), 0.0);
-        float outside = smoothstep(0.0, 70.0, length(hd));
-        float macroK = max(outside, sp.a * (1.0 - ct.a) * smoothstep(60.0, 200.0, dist)) * (1.0 - sp.g) * (1.0 - sp.b);
-        vec3 mac = texture2D(tMacro, wp / 380.0).rgb;
-        c = mix(c, mac * vec3(0.92, 0.95, 0.85), macroK);
+        vec2 wp=vec2(vW.x,-vW.z);
+        float dist=length(vW-cameraPosition);
+        float far=smoothstep(23.,150.,dist);
+        vec4 sp=texture2D(tSplat,vLightMapUv), ct=texture2D(tCrop,vLightMapUv);
+        vec2 noiseUV=mat2(.94,.342,-.342,.94)*wp;
+        float broad=texture2D(tMud,noiseUV*.0083).r;
+        float fine=texture2D(tGrass,wp*.061).g;
+        float blend=smoothstep(.09,.42,broad*.68+fine*.48);
+        vec2 q=wp+vec2(.17*sin(wp.y*.57+wp.x*.31),.22*cos(wp.x*.34-wp.y*.23));
+        vec3 dirt=soil(tMud,q,sMud,blend,far);
+        vec3 grass=soil(tGrass,q,sGrass,1.-blend,far);
+        vec3 sand=soil(tSand,q,sSand,blend,far);
+        vec3 road=soil(tRoad,wp,sRoad,blend,far);
+        float shoulder=abs(wp.x+10.5+.11*sin(wp.y*.31));
+        float wheel=abs(shoulder-1.12+.085*sin(wp.y*.9));
+        float wear=(1.-smoothstep(.07,.42,wheel))*(.45+.55*blend);
+        road=road*(1.-.29*wear)+vec3(.022,.016,.01)*smoothstep(1.7,3.6,shoulder)*blend;
+        vec3 c=mix(dirt,grass,sp.r);
+        c=mix(c,sand,sp.g);
+        c=mix(c,road,sp.b);
+        vec3 field=mix(dirt,grass,.12+.52*blend);
+        float rows=.5+.5*sin(wp.x*5.4+.22*wp.y+sin(wp.y*.18));
+        field*=.88+.21*rows*(1.-far);
+        c=mix(c,field,sp.a);
+        c*=mix(.78,1.20,blend);
+        vec2 hd=max(vec2(abs(wp.x-50.)-190.,abs(wp.y)-200.),0.);
+        float outside=smoothstep(0.,70.,length(hd));
+        float macroK=max(outside,sp.a*(1.-ct.a)*smoothstep(60.,200.,dist))*(1.-sp.g)*(1.-sp.b);
+        vec3 mac=texture2D(tMacro,wp/380.).rgb;
+        vec3 mac2=texture2D(tMacro,noiseUV/579.+.31).rgb;
+        mac=mix(mac,mac2,smoothstep(.18,.82,blend)*.44);
+        c=mix(c,mac*vec3(.92,.95,.85),macroK);
+        vec3 parcel=ct.rgb*mix(vec3(.73,.84,.67),vec3(1.17,1.04,.87),blend);
+        c=mix(c,parcel,ct.a*smoothstep(22.,125.,dist)*.74);
+        if(wp.x< -54.){
+          // Worn wheel ruts along the access strip and a branch between parcels.
+          float mainPath=abs(wp.x+110.+1.32*sin(wp.y*.057)+.31*sin(wp.y*.22));
+          float spur=abs(wp.y+51.+1.1*sin(wp.x*.09))+max(0.,wp.x+110.);
+          float width=min(mainPath,spur)+.24*(blend-.5);
+          float runout=(1.-smoothstep(144.,163.,abs(wp.y)))*smoothstep(-235.,-210.,wp.x);
+          float edge=(1.-smoothstep(1.15,3.65,width))*runout;
+          float rut=1.-smoothstep(.08,.34,abs(width-.76));
+          vec3 shoulderGrass=mix(grass,dirt*vec3(1.34,1.15,.94),blend);
+          c=mix(c,shoulderGrass,.84*edge);
+          c=mix(c,dirt*vec3(1.32,1.15,.98)*(.9-.36*rut+.16*blend),runout*(1.-smoothstep(.98,1.59,width)));
+        }
         hTerr = dot(c, vec3(0.3, 0.59, 0.11)) * (1.0 - macroK);
         // wet bank near the waterline
-        float wet = 1.0 - smoothstep(0.05, 0.9, vW.y);
-        c *= mix(1.0, 0.55, wet);
-        diffuseColor.rgb *= c;`)
-      // the wet band catches the low sun: smoother, so it glints when you look toward the sunrise
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.6, wet * wet * (1.0 - macroK));');
+        float strand = vW.y + .14*(texture2D(tSand,wp*.32).g-.44) + .036*sin(wp.y*1.9+wp.x);
+        float wet = 1.-smoothstep(.18,.64,strand);
+        c *= mix(vec3(1.),vec3(.34,.30,.26),wet);
+        c *= 1.-.19*(1.-smoothstep(.04,.15,strand));
+        diffuseColor.rgb *= c;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.39,wet);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           float fadeN = (1.0 - smoothstep(22.0, 85.0, dist)) * (1.0 - macroK);
           if (fadeN > 0.001) {
-            vec3 nm = texture2D(nMud, wp * sMud).xyz * 2.0 - 1.0;
-            nm = mix(nm, texture2D(nGrass, wp * sGrass).xyz * 2.0 - 1.0, sp.r);
-            nm = mix(nm, texture2D(nSand, wp * sSand).xyz * 2.0 - 1.0, sp.g);
+            vec3 nm = texture2D(nMud, q * sMud).xyz * 2.0 - 1.0;
+            nm = mix(nm, texture2D(nGrass, q * sGrass).xyz * 2.0 - 1.0, sp.r);
+            nm = mix(nm, texture2D(nSand, q * sSand).xyz * 2.0 - 1.0, sp.g);
             nm = mix(nm, texture2D(nRoad, wp * sRoad).xyz * 2.0 - 1.0, sp.b);
             nm = mix(nm, texture2D(nField, wp * sField).xyz * 2.0 - 1.0, sp.a);
             nm.xy *= fadeN;
@@ -527,23 +566,52 @@ const water = new Water(new THREE.PlaneGeometry(9000, 9000), {
 });
 water.rotation.x = -PI / 2; water.position.y = 0.02; water.material.transparent = true; water.renderOrder = -1;
 water.material.uniforms.size.value = 1.1;
-water.material.fragmentShader = water.material.fragmentShader.replace('float rf0 = 0.3;', 'float rf0 = 0.035;')
-  .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 scatter = (0.55 + 0.45 * max( 0.0, dot( surfaceNormal, eyeDirection ) )) * waterColor;')
-  .replace('vec3 surfaceNormal = normalize( noise.xzy * vec3( 1.5, 1.0, 1.5 ) );', `float wDist = length(eye - worldPosition.xyz);
-      float calm = mix(1.0, 0.3, smoothstep(30.0, 450.0, wDist));
-      vec3 surfaceNormal = normalize( noise.xzy * vec3( 0.75 * calm, 1.0, 0.75 * calm ) );`)
-  .replace('sunLight( surfaceNormal, eyeDirection, 100.0, 2.0, 0.5, diffuseLight, specularLight );', 'sunLight( surfaceNormal, eyeDirection, 180.0, 1.4, 0.5, diffuseLight, specularLight );')
-  .replace('gl_FragColor = vec4( outgoingLight, alpha );', `
-      float xb = worldPosition.x, yb = -worldPosition.z;
-      float cxr = 75.0 + 12.0 * sin(yb / 90.0), hwr = 34.0 + 4.0 * sin(yb / 61.0 + 1.3);
-      float sR = abs(xb - cxr) - hwr;
-      float tq = clamp(-sR / 12.0, 0.0, 1.0);
-      float depthW = sR < 0.0 ? 0.02 + 2.2 * tq * tq * (3.0 - 2.0 * tq) : 0.0;
-      float aS = smoothstep(0.015, 0.5, depthW);
-      if (abs(xb - 50.0) > 1640.0 || abs(yb) > 1740.0) aS = 1.0;   // past the land edge: keep a fogged far surface, never open sky below the horizon
-      if (aS < 0.004) discard;
-      outgoingLight = mix(outgoingLight * vec3(1.08, 1.0, 0.86), outgoingLight, smoothstep(0.0, 0.9, depthW));
-      gl_FragColor = vec4( outgoingLight, alpha * aS );`);
+// r170 Water supplies its planar reflection, flow time and normal samples.
+// Survey coordinates are (world X, -world Z). Flow goes towards increasing Y.
+water.material.fragmentShader = water.material.fragmentShader
+  .replace('vec3 surfaceNormal = normalize( noise.xzy * vec3( 1.5, 1.0, 1.5 ) );', `
+    float xb=worldPosition.x, yb=-worldPosition.z;
+    float centre=75.+12.*sin(yb/90.), radius=34.+4.*sin(yb/61.+1.3);
+    float bank=radius-abs(xb-centre);
+    float cover=smoothstep(.10,3.53,bank);
+    if(abs(xb-50.)>1640. || abs(yb)>1740.)cover=1.;
+    if(cover<.004)discard;
+    float rangeW=length(eye-worldPosition.xyz);
+    float calm=mix(.93,.34,smoothstep(25.,420.,rangeW));
+    vec3 surfaceNormal=normalize(noise.xzy*vec3(calm,1.,calm));
+    float froth=0., shade=1.;
+    // Select the closest rectangular 3.2 x 6.4 m shaft. The wake narrows
+    // at the lee edge and fans out downstream. No geometry above the water.
+    vec2 rel=vec2(xb-(xb<81.92?69.42:94.42),yb-60.);
+    if(abs(rel.x)<11. && rel.y> -7. && rel.y<32.){
+      vec2 d=abs(rel)-vec2(1.6,3.2);
+      float edge=length(max(d,vec2(0.)))+min(max(d.x,d.y),0.);
+      float along=rel.y-3.2, adv=along-time*3.4;
+      float drift=.19*sin(adv*1.82)+.12*sin(adv*.75+rel.x);
+      float trail=abs(abs(rel.x+drift)-1.57-.19*max(along,0.));
+      float decay=smoothstep(-2.,.9,along)*(1.-smoothstep(1.,27.,along));
+      float wake=decay*(1.-smoothstep(.06,.67+.043*max(along,0.),trail));
+      float lip=1.-smoothstep(.08,.66,edge+.14*sin(rel.x*5.+time*4.));
+      float curl=sin(edge*8.-time*5.)*(1.-smoothstep(.1,2.6,edge));
+      float turbulence=texture2D(normalSampler,vec2(rel.x,adv)*.035).x;
+      froth=clamp((.93*lip+.74*wake)*smoothstep(.30,.69,turbulence+.23*noise.x+.08*sin(adv*6.)),0.,1.);
+      shade=.64+.36*smoothstep(.0,1.7,edge);
+      surfaceNormal=normalize(surfaceNormal+vec3(.052*sign(rel.x),0.,-.037)*(curl+wake*sin(adv*4.)));
+    }`)
+  .replace('100.0, 2.0, 0.5, diffuseLight','210.0, 1.18, 0.5, diffuseLight')
+  .replace(/float rf0 = 0.3;[\s\S]*?gl_FragColor = vec4\( outgoingLight, alpha \);/,`
+    float shadow=getShadowMask();
+    float deep=smoothstep(.035,.91,bank/radius+.035*sin(yb*.32+xb*.14)+noise.x*.07);
+    vec3 silt=mix(vec3(.254,.179,.097),vec3(.061,.079,.064),deep);
+    silt*=.94+.13*noise.z+.08*sin((xb-centre)*.81+yb*.041+time*.27);
+    float fres=.038+.72*pow(1.-theta,5.);
+    vec3 reflection=reflectionSample*vec3(.84,.83,.79);
+    vec3 waterLight=mix(silt*(.55+.45*shadow),reflection,fres);
+    vec3 R=reflect(-sunDirection,surfaceNormal);
+    float sheen=pow(max(0.,dot(R,eyeDirection)),38.);
+    waterLight+=shadow*(specularLight*.71+sunColor*.12*sheen);
+    waterLight=mix(waterLight*shade,vec3(.73,.68,.55)*(.63+.37*shadow),froth);
+    gl_FragColor=vec4(waterLight,alpha*cover);`);
 scene.add(water);
 
 // ---------------------------------------------------------------- vegetation
@@ -652,7 +720,7 @@ function palmGeometry() {
 }
 const barkT = tex('bark'); barkT.repeat.set(2, 3);
 const barkMat = vegMaterial({ map: barkT, alphaTest: 0, side: THREE.FrontSide, color: new THREE.Color().setRGB(.9, .85, .8) }, 0.0012, 0);
-const leafMat = vegMaterial({ map: tex('leaves_neem', 'webp'), color: new THREE.Color().setRGB(1.45, 1.5, 1.15), alphaTest: 0.55 }, 0.0012, 0.03);
+const leafMat = vegMaterial({ map: tex('leaves_neem', 'webp'), color: new THREE.Color().setRGB(1.45, 1.5, 1.15), alphaTest: 0.55, alphaToCoverage: true }, 0.0012, 0.03);
 const palmLeafMat = vegMaterial({ map: tex('palm_frond', 'webp'), color: new THREE.Color().setRGB(.95, .95, .85) }, 0.0006, 0.04);
 for (const m of [leafMat, palmLeafMat]) m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;
 
@@ -742,27 +810,56 @@ function cropGeometry(w, h) {
 const mustardMat = vegMaterial({ map: tex('mustard_card', 'webp'), alphaTest: 0.4, alphaToCoverage: true, color: new THREE.Color().setRGB(1.3, 1.25, 1.0) }, 0.02, 0.0);
 const wheatMat = vegMaterial({ map: tex('wheat_card', 'webp'), alphaTest: 0.4, alphaToCoverage: true }, 0.03, 0.0);
 for (const m of [mustardMat, wheatMat]) m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;
-const crops = instances(lay.crops);
+// Filter paved parcels before instancing, independent of texture decode timing.
+const paved = (x,y) => (x > -108.2 && x < -55.6 && y > -40.2 && y < 22.2) ||
+                         (x > 128 && x < 214 && y > -98 && y < 102);
+const fieldPlants = instances(lay.crops).filter(c => !paved(c.x, c.y));
 // grass tufts (dry winter grass), same card as wheat but short and straw-tinted
 const tuftMat = vegMaterial({ map: tex('tuft_card', 'webp'), alphaTest: 0.5, alphaToCoverage: true, color: new THREE.Color().setRGB(1.0, 0.95, 0.85) }, 0.05, 0.0);
 tuftMat.map.wrapS = tuftMat.map.wrapT = THREE.ClampToEdgeWrapping;
-const tufts = instances(lay.tufts);
-const clutter = [];
-clutter.push(instanced(cropGeometry(0.55, 0.38), tuftMat, tufts, it => tm(it.x, it.y, it.z - 0.04, 0.6 + rnd() * 0.8, rnd() * PI), false));
-const cropM = (it) => tm(it.x + (rnd() - .5) * 1.8, it.y + (rnd() - .5) * 1.8, it.z - 0.05, 0.75 + rnd() * 0.5, rnd() * PI);
-clutter.push(instanced(cropGeometry(1.5, 1.15), mustardMat, crops.filter(c => c.k === 0), cropM, false));
-clutter.push(instanced(cropGeometry(1.2, 0.95), wheatMat, crops.filter(c => c.k === 1), cropM, false));
-for (const c of clutter) { c.layers.set(1); scene.add(c); }
+const tufts = instances(lay.tufts).filter(c => !paved(c.x, c.y));
+// Use the same centre lines for geometry and shading. Existing plants
+// provide their own baked sky irradiance, including the shorter verge tufts.
+const crops=[];
+for(const plant of fieldPlants){
+  const {x,y}=plant;
+  const edge=Math.min(Math.abs(x+110+1.32*Math.sin(y*.057)+.31*Math.sin(y*.22)),
+                      Math.abs(y+51+1.1*Math.sin(x*.09))+Math.max(0,x+110));
+  if(edge<1.56)continue;
+  if(edge<3.1){tufts.push(plant);if(hash(plant)<.68)continue}
+  plant.scale=.9+.12*Math.sin(x*.14+y*.06)+.1*Math.sin(y*.46-x*.11);
+  if(plant.k===0 && x< -157 && y< -92)plant.k=1;
+  crops.push(plant);
+  // Fill the nearest mustard parcel with staggered, shorter undergrowth.
+  if(x< -112 && x> -158 && y< -54 && y> -102 && edge>2.9){
+    const x1=x+.96, y1=y+.74;
+    crops.push({...plant,x:x1,y:y1,z:groundAtT(x1,y1),scale:plant.scale*.84});
+    if(hash(plant)>.35)tufts.push({...plant,x:x-.72,y:y+.61});
+  }
+}
+for(let i=0;i<540;i++){
+  const y=-138+285*hash({x:i,y:14}), x=-110-1.32*Math.sin(y*.057)-.31*Math.sin(y*.22)+(i%2?1:-1)*(1.3+hash({x:i,y:2})*1.52);
+  if(!paved(x,y))tufts.push({x,y,z:groundAtT(x,y),i:[.15,.20,.27]});
+}
+{ const m = instanced(cropGeometry(0.55, 0.38), tuftMat, tufts, it => tm(it.x, it.y, it.z - 0.04, 0.6 + rnd() * 0.8, rnd() * PI), false); m.userData.noReflect = true; m.layers.set(1); scene.add(m); }
+const cropM = (it) => tm(it.x + (rnd() - .5) * .65, it.y + (rnd() - .5) * .75, it.z - 0.07, it.scale*(.78 + rnd()*.43), rnd() * PI);
+{ const m = instanced(cropGeometry(1.72, 1.15), mustardMat, crops.filter(c => c.k === 0), cropM, false); m.userData.noReflect = true; m.layers.set(1); scene.add(m); }
+{ const m = instanced(cropGeometry(1.2, 0.95), wheatMat, crops.filter(c => c.k === 1), cropM, false); m.userData.noReflect = true; m.layers.set(1); scene.add(m); }
 
 // ---------------------------------------------------------------- post
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType }));
 // scene render + contact ambient occlusion for props, tree bases and corners the bake can't see (N8AO, MIT)
 const ao = new N8AOPass(scene, camera, innerWidth, innerHeight);
-ao.beautyRenderTarget.samples = 4;
-ao.configuration.aoRadius = 1.6; ao.configuration.distanceFalloff = 1.0; ao.configuration.intensity = 2.2;
-ao.configuration.color = new THREE.Color(0, 0, 0); ao.configuration.halfRes = true; ao.configuration.gammaCorrection = false; ao.configuration.transparencyAware = false; ao.setQualityMode('Medium');
+ao.beautyRenderTarget.samples = 4;   // MSAA: alpha-to-coverage foliage and crops stop shimmering
+ao.configuration.aoRadius = .86; ao.configuration.distanceFalloff = .64; ao.configuration.intensity = 1.42;
+ao.configuration.color = new THREE.Color(0, 0, 0); ao.configuration.halfRes = true; ao.configuration.gammaCorrection = false; ao.configuration.transparencyAware = false; ao.setQualityMode('Low');
 if (Q.has('noao')) ao.configuration.intensity = 0.0001;
+const beauty = new RenderPass(scene, camera); beauty.enabled = false; composer.addPass(beauty);
 composer.addPass(ao);
+// recording: kill any NaN/Inf pixel before bloom spreads it into a black block
+composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); bvec4 bad = bvec4(isnan(c.x)||isinf(c.x), isnan(c.y)||isinf(c.y), isnan(c.z)||isinf(c.z), isnan(c.w)||isinf(c.w)); if (any(bad)) c = vec4(0.0,0.0,0.0,1.0); gl_FragColor = vec4(min(c.rgb, vec3(64.0)), c.a); }' }));
 // bloom only on what really glows (sun, glints, lamps): a low threshold lays a milky veil over every sunlit wall
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.26, 0.85, 3.2);
 composer.addPass(bloom);
@@ -903,7 +1000,10 @@ function goStop(key, instant = false) {
   const p = toThree(...s.p), t = toThree(...s.t);
   evTarget = s.ev || 1.0;
   Object.assign(gradeTo, structuredClone(GRADE0), s.g || {});
-  if (instant) { camera.position.copy(p); orbit.target.copy(t); camera.fov = s.fov; camera.updateProjectionMatrix(); orbit.update(); renderer.toneMappingExposure = evTarget; gradeU.uExp.value = evTarget; applyGrade(1); }
+  if (instant || (camera.position.distanceToSquared(p) < .0001 && orbit.target.distanceToSquared(t) < .0001)) {
+    fly = null; camera.position.copy(p); orbit.target.copy(t); camera.fov = s.fov; camera.updateProjectionMatrix(); orbit.update();
+    renderer.toneMappingExposure = evTarget; gradeU.uExp.value = evTarget; applyGrade(1);
+  }
   else fly = { p0: camera.position.clone(), t0: orbit.target.clone(), f0: camera.fov, p1: p, t1: t, f1: s.fov, t: 0, lift: flyLift(camera.position, p) };
   [...ui.children].forEach(b => b.classList.toggle('on', b.dataset.k === key));
 }
@@ -935,8 +1035,13 @@ function walkStep(dt) {
   if (mv.lengthSq() === 0) return; mv.normalize().multiplyScalar(sp);
   const nxp = camera.position.x + mv.x, nzp = camera.position.z + mv.z, xb = nxp, yb = -nzp;
   for (const c of lay.colliders) if (xb > c[0] - .35 && xb < c[2] + .35 && yb > c[1] - .35 && yb < c[3] + .35) return;
-  const gz = groundAt(xb, yb); if (gz < 0.25) return;
+  const cg = window.__v.campusGrid;                    // the ITI campus: its walls block, its steps and plinths raise the floor
+  if (cg && [[0, 0], [.28, 0], [-.28, 0], [0, .28], [0, -.28]].some(([dx, dy]) => cg.wallAt(xb + dx, yb + dy))) return;
+  const g0 = groundAt(xb, yb); if (g0 < 0.25) return;
+  const gz = cg ? Math.max(g0, cg.floorAt(xb, yb)) : g0;
+  if (gz - (camera.position.y - 1.65) > 0.55) return;  // too tall to step up
   camera.position.x = nxp; camera.position.z = nzp; camera.position.y += (gz + 1.65 - camera.position.y) * Math.min(1, dt * 10);
+  walkIntoPortal();
 }
 
 // ---------------------------------------------------------------- atmosphere: smoke, river mist, birds
@@ -1057,12 +1162,10 @@ const clock = new THREE.Clock(); let frames = 0; const perf = [];
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 function frame() {
   if (paused) return;
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDelta = clock.getDelta(), dt = Math.min(rawDelta, 0.05);
   uTime.value += dt; water.material.uniforms.time.value += dt * 0.35; gradeU.uTime.value = uTime.value; updateAtmos(dt, uTime.value); cloudMat.uniforms.uT.value = uTime.value; cloudMesh.position.x = camera.position.x; cloudMesh.position.z = camera.position.z;
-  if (portalCam) {   // the lab's portal camera drives ours: a real move through the village into the liquid
-    camera.position.copy(portalCam.p); camera.quaternion.copy(portalCam.q);
-    if (camera.fov !== portalCam.fov) { camera.fov = portalCam.fov; camera.updateProjectionMatrix(); }
-  } else if (fly) {
+  portal?.tick(dt);
+  if (fly) {
     // with houses in the way: climb, travel above the roofs, then come down; otherwise a gentle arc
     const up = fly.lift > 0;
     fly.t = Math.min(1, fly.t + dt / (up ? 3.2 : 2.6));
@@ -1077,60 +1180,149 @@ function frame() {
   gradeU.uExp.value = renderer.toneMappingExposure; applyGrade(Math.min(1, dt * 1.5)); if (saveReq) gradeU.uLutK.value = 0;
   { // near plane follows height above ground: far more depth precision where it matters
     const agl = camera.position.y - Math.max(0, groundAt(camera.position.x, -camera.position.z));
-    const nr = THREE.MathUtils.clamp(agl * 0.22, 0.4, 25);
-    if (Math.abs(nr - camera.near) > 0.02) { camera.near = nr; camera.updateProjectionMatrix(); }
+    const want = THREE.MathUtils.clamp(agl * 0.22, 0.4, 25);
+    // snap to a few fixed steps and only move when well past one, so depth precision stays put while the camera moves
+    const steps = [0.4, 1, 2.5, 6, 15, 25];
+    let nr = steps[0]; for (const st of steps) if (st <= want) nr = st;
+    if (nr !== camera.near && (nr > camera.near ? want > camera.near * 1.6 || camera.near === steps[0] && want >= 1 : want < camera.near * 0.8)) { camera.near = nr; camera.updateProjectionMatrix(); }
   }
-  if (walk.isLocked) walkStep(dt); else if (!portalCam) orbit.update();
-  const focus = walk.isLocked ? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(60)) : orbit.target.clone().lerp(camera.position, 0.35);
-  placeShadow(focus);
+  const PL = window.__v.play;
+  if (PL && PL.active) PL.step(dt); else if (walk.isLocked) walkStep(dt); else orbit.update();
+  const focus = PL && PL.active ? PL.focus.clone() : walk.isLocked ? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(60)) : orbit.target.clone().lerp(camera.position, 0.35);
+  if (window.__v.aaa) window.__v.aaa.tick(rawDelta, focus, shadowExtent); else placeShadow(focus);
   wirePix.value = 2 * Math.tan(camera.fov * PI / 360) / (innerHeight * renderer.getPixelRatio());
   composer.render(dt);
   if (saveReq) { const { name, r } = saveReq; saveReq = null; renderer.domElement.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name + '.png'; a.click(); r(b); }, 'image/png'); }
-  if (grabReq) { const c = document.createElement('canvas'); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); grabReq(c); grabReq = null; }
   frames++;
-  if (!RENDER && frames > 30 && frames < 151) { perf.push(dt); if (frames === 150) { const avg = perf.reduce((a, b) => a + b, 0) / perf.length; if (avg > 0.03) { ao.setQualityMode('Low'); renderer.setPixelRatio(1); sizeAll(); } } }
+  if (!window.__v.aaa && !RENDER && frames > 30 && frames < 151) { perf.push(dt); if (frames === 150) { const avg = perf.reduce((a, b) => a + b, 0) / perf.length; if (avg > 0.03) { ao.setQualityMode('Low'); renderer.setPixelRatio(1); sizeAll(); } } }
   if (frames === 3) {
     const l = document.getElementById('load'); l.style.opacity = 0; document.getElementById('bar').style.display = 'none'; setTimeout(() => l.remove(), 900); window.__ready = true;
     upgradeAll().then(() => { if (!RENDER && fastLink()) setTimeout(prefetchLab, 4000); });
   }
   if (!RENDER || !window.__skipRender) requestAnimationFrame(frame);
 }
-// ITI lab: a liquid portal opens in the courtyard and leads into the splat lab (lab.js, Gaussian-Splat-Lite)
-let paused = false, grabReq = null, labOpen = false, portalCam = null;
-const grabFrame = () => new Promise(r => { grabReq = r; });
+// ---------------------------------------------------------------- ITI lab: a liquid portal floats at the new campus's main door
+// You walk into it yourself: as the student, or in Walk mode. Passing through the liquid hands over to the splat lab (lab.js,
+// Gaussian-Splat-Lite), which starts on the far side of the portal. No snapshot, no camera push, no zoom.
+let paused = false, labOpen = false, portal = null;
+const PORTAL_AT = [-71.8, -14.6, 5.6];            // Blender coords: floating just in front of the ITI main entrance
+const PORTAL_START = { xb: -71.8, yb: -5.2 };     // where the ITI button hands control to the student, facing the door
+function makePortal() {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { uT: { value: 0 }, uPulse: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
+    // a standing sheet of water: slow caustic swirl inside, a bright meniscus at the rim, brighter as you come close (scene-linear, before the grade)
+    fragmentShader: `varying vec2 vUv; varying vec3 vN, vV; uniform float uT, uPulse;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      void main(){
+        vec2 p = vUv * 2. - 1.; float r = length(p), a = atan(p.y, p.x);
+        float wob = .025 * sin(a * 6. + uT * 1.7) + .018 * sin(a * 11. - uT * 2.3);
+        float edge = r + wob;
+        if (edge > 1.) discard;
+        vec2 q = p * 2.2 + vec2(sin(uT * .31), cos(uT * .27));
+        float c1 = n(q * 1.7 + vec2(uT * .22, -uT * .17)), c2 = n(q * 3.1 - vec2(uT * .35, uT * .12) + c1);
+        float caustic = pow(1. - abs(c1 - c2), 6.);
+        float swirl = .5 + .5 * sin(a * 3. - r * 7. + uT * 1.4 + c1 * 3.);
+        float rim = smoothstep(.83, .985, edge) * (1. - smoothstep(.985, 1., edge));
+        float fres = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.);
+        float body = (.10 + .16 * swirl + .55 * caustic) * smoothstep(1., .55, edge);
+        vec3 deep = vec3(.16, .52, .78), lit = vec3(.85, .97, 1.05), warm = vec3(1.2, .78, .42);
+        vec3 c = mix(deep, lit, caustic) * body * (1. + uPulse * 1.6) + mix(lit, warm, .35 + .25 * sin(a * 2. + uT)) * rim * (2.4 + 1.6 * uPulse) + lit * fres * .25;
+        gl_FragColor = vec4(c, 1.);
+      }`,
+  });
+  const g = new THREE.Group(); g.name = 'ITI portal';
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 96), mat); disc.scale.y = 1.45; disc.renderOrder = 4; g.add(disc);
+  // its light pooled on the paving
+  const poolM = new THREE.MeshBasicMaterial({ color: new THREE.Color(.55, .85, 1.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })() });
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.2), poolM); pool.rotation.x = -PI / 2; pool.renderOrder = 3; g.add(pool);
+  g.position.copy(toThree(...PORTAL_AT));
+  const floor = Math.max(groundAt(PORTAL_AT[0], PORTAL_AT[1]), window.__v.campusGrid ? window.__v.campusGrid.floorAt(PORTAL_AT[0], PORTAL_AT[1]) : -1e3);
+  pool.position.y = floor - g.position.y + .03;
+  scene.add(g);
+  let pulse = 0, want = 0;
+  return Object.assign(g, {
+    near(k) { want = k; },
+    tick(dt) { mat.uniforms.uT.value += dt; pulse += (want - pulse) * Math.min(1, dt * 4); want = 0; mat.uniforms.uPulse.value = pulse;
+               disc.position.y = .06 * Math.sin(mat.uniforms.uT.value * .9); poolM.opacity = .7 + .3 * pulse; },
+    hit: disc,
+  });
+}
+// the veil: the portal's own light closing over the view as you pass through the liquid (lab.js opens inside the same light)
+const veil = document.createElement('div');
+veil.style.cssText = 'position:fixed;inset:0;z-index:45;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 46%, #d6f1ff 0%, #6fb4d6 38%, #0d1311 78%)';
+document.body.appendChild(veil);
 // while the lab is open the village is paused: hand its big render buffers back to the GPU (two WebGL contexts are alive)
 function releaseVillageGPU() {
   composer.setSize(2, 2); ao.setSize(2, 2); renderer.setSize(2, 2, false);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
 }
-function restoreVillageGPU() { sizeAll(); shadowKey = ''; renderer.shadowMap.needsUpdate = true; }
-async function enterLab() {
+function restoreVillageGPU() { sizeAll(); shadowKey = ''; renderer.shadowMap.needsUpdate = true; window.__v.aaa?.invalidate(); }
+// a glide to any pose (three.js space), over the roofs when houses are in the way
+function flyTo(p, t, fov, g = {}) {
+  Object.assign(gradeTo, structuredClone(GRADE0), g);
+  fly = { p0: camera.position.clone(), t0: orbit.target.clone(), f0: camera.fov, p1: p.clone(), t1: t.clone(), f1: fov, t: 0, lift: flyLift(camera.position, p) };
+  [...ui.children].forEach(b => b.classList.toggle('on', b.dataset.k === 'iti'));
+}
+const flown = () => new Promise(r => { const w = () => (fly ? requestAnimationFrame(w) : r()); w(); });
+// the ITI button: one glide to just behind the student at the campus gate, then you walk into the portal yourself
+async function goToPortal() {
+  try { walk.unlock(); } catch (e) {}
+  prefetchLab();
+  await window.__campusReady;
+  let P = window.__v.play;
+  if (!P && portal && window.__playerReady) {          // the student is still loading: head for the door meanwhile
+    goStop('doorway');
+    P = await Promise.race([window.__playerReady, new Promise(r => setTimeout(r, 15000))]);
+  }
+  if (!P || !portal) { if (!fly) goStop(STOPS.doorway ? 'doorway' : 'iti'); return; }
+  if (P.active) P.stop();
+  const s = STOPS.iti; evTarget = s.ev || 1; shadowExtent = 80;
+  const v = P.viewFor(PORTAL_START);
+  flyTo(v.p, v.t, 50, s.g);
+  await flown();
+  P.start(PORTAL_START);
+}
+// someone has walked into the portal (by: 'player' | 'walk'). Anything else is a request to go to the door.
+async function enterLab(opts = {}) {
+  if (!opts.by) return goToPortal();
   if (labOpen) return; labOpen = true;
   try { walk.unlock(); } catch (e) {}
   prefetchLab();
-  goStop('iti');
-  await new Promise(r => { const chk = () => (fly ? setTimeout(chk, 60) : r()); chk(); });
-  await new Promise(r => setTimeout(r, 450));
-  const labMod = await import('./lab.js');
-  const snap = await grabFrame();
+  const labP = import('./lab.js');
+  veil.style.transition = 'opacity .34s ease-in'; veil.style.opacity = 1;
+  const [labMod] = await Promise.all([labP, new Promise(r => setTimeout(r, 360))]);
   const chrome = [ui, document.getElementById('title'), document.getElementById('hint')].filter(Boolean);
   chrome.forEach(e => e.style.visibility = 'hidden');
-  // the village keeps running under the portal; our camera rides the lab's front camera (1 unit = 1 m) into the liquid
-  let M = null; const evWas = evTarget;
-  const live = {
-    onCam(fc) {
-      if (!M) M = camera.matrixWorld.clone().multiply(fc.matrixWorld.clone().invert());
-      const m = M.clone().multiply(fc.matrixWorld), p = new THREE.Vector3(), q = new THREE.Quaternion();
-      m.decompose(p, q, new THREE.Vector3());
-      portalCam = { p, q, fov: fc.fov }; evTarget = evWas * 0.85;
-    },
-    onCross() { paused = true; portalCam = null; evTarget = evWas; releaseVillageGPU(); },
-  };
-  labMod.open({ entry: 'portal', bg: snap, ktx2, live, onExit: () => {
-    portalCam = null; evTarget = evWas; goStop('iti', true);
-    if (paused) { restoreVillageGPU(); paused = false; clock.getDelta(); requestAnimationFrame(frame); }
+  labMod.open({ entry: 'step', ktx2, onExit: () => {
+    if (opts.by !== 'player') goStop(STOPS.doorway ? 'doorway' : 'iti', true);
+    restoreVillageGPU(); paused = false; clock.getDelta(); requestAnimationFrame(frame);
     chrome.forEach(e => e.style.visibility = ''); labOpen = false;
+    window.__v.onLabExit?.();
   } });
+  // lab.js has put up its own root, lit like the veil: the village can sleep now
+  paused = true; releaseVillageGPU(); veil.style.transition = 'none'; veil.style.opacity = 0;
+}
+// in Walk mode, walking into the liquid takes you through too
+function walkIntoPortal() {
+  if (!portal || labOpen) return;
+  const d = Math.hypot(camera.position.x - portal.position.x, camera.position.z - portal.position.z);
+  portal.near(THREE.MathUtils.clamp(1 - (d - 1) / 6, 0, 1));
+  if (d < 1.1) enterLab({ by: 'walk' });
+}
+// in the orbit view, a click on the portal is the same as the ITI button
+{
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+  renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!down || !portal || labOpen || walk.isLocked || window.__v.play?.active) return;
+    if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+    if (ray.intersectObject(portal.hit).length) goToPortal();
+  });
 }
 // warm the cache for the lab: when the pointer heads for its button, or on a fast desktop connection once the village is complete
 const fastLink = () => { const c = navigator.connection; return !matchMedia('(pointer: coarse)').matches && (!c || (c.effectiveType === '4g' && !c.saveData)); };
@@ -1143,7 +1335,24 @@ function prefetchLab() {
     fetch(`lab/mesh/${n}.bin`).catch(() => {});
   }
 }
-window.__v = { THREE, scene, camera, goStop, renderer, composer, frame, enterLab, saveFrame, gradeNow, gradeTo, applyGrade, gradeU };
+window.__v = { THREE, scene, camera, goStop, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
+  saveFrame, gradeNow, gradeTo, applyGrade, gradeU,
+  effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap } };
+if (campusPre) {
+  window.__campusReady = campusPre.then(({ m, pre }) => m.installCampus(window.__v, pre))
+    .catch(err => console.warn('Campus asset unavailable. Showing the original buildings.', err));
+  await window.__campusReady;
+}
+if (STOPS.doorway || window.__v.doorway) { portal = makePortal(); window.__v.portal = portal; }
+if (!Q.has('noRealism')) { try { (await import('./realism.js')).installRealism(window.__v); } catch (err) { console.warn('Realism pass unavailable', err); } }
+if (!RENDER && !Q.has('noPlayer') && portal) {
+  const pb = document.createElement('button'); pb.textContent = 'Play as student'; pb.disabled = true; ui.appendChild(pb);
+  window.__playerReady = import('./player.js').then(m => m.installPlayer(window.__v)).then(P => { window.__v.play = P; pb.disabled = false; pb.onclick = () => { try { walk.unlock(); } catch (e) {} P.start(); }; if (Q.has('play')) P.start(); return P; })
+    .catch(err => { console.warn('Player unavailable', err); pb.remove(); return null; });
+}
+if (!Q.has('noAAA')) window.__v.aaa = (await import('./aaa.js')).install();
+if (STOPS[Q.get('shot')]) goStop(Q.get('shot'), true);
+await renderer.compileAsync(scene, camera);   // the campus and portal shaders, before the first frame rather than during it
 frame();
 </script>
 </body>

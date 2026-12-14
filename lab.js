@@ -24,24 +24,34 @@ const STUDIO_GLSL = `
   vec3 labAt(vec2 uv){ vec4 l = texture2D(tLab, uv); return l.rgb + studio(uv) * (1.0 - l.a); }
 `;
 
-export async function open({ host, onExit, onProgress, startState = 'old', entry = 'fade', bg = null, ktx2 = null, live = null }) {
+export async function open({ host, onExit, onProgress, startState = 'old', entry = 'fade', bg = null, ktx2 = null }) {
   // ---------------------------------------------------------------- shell
+  const off = new Set((new URLSearchParams(location.search).get('off') || '').split(','));
+  const wetContact = {value: new THREE.Vector2(0, 0)};
+  const mobile = matchMedia('(pointer:coarse) and (max-width:1000px)').matches;
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;inset:0;z-index:50;opacity:0;transition:opacity .9s ease;background:#080807';
+  // until the first lab frame is drawn, show the village snapshot so the hand-off never flashes black
+  if (entry === 'portal' && bg) {
+    try { const u = bg instanceof HTMLCanvasElement ? bg.toDataURL('image/jpeg', 0.9) : bg.src; if (u) root.style.background = `#080807 url(${u}) center / cover no-repeat`; } catch (e) {}
+  }
+  // walked in through the village portal: we arrive inside its light, and the lab clears out of it like water off a lens
+  const GLOW = 'radial-gradient(circle at 50% 46%, #d6f1ff 0%, #6fb4d6 38%, #0d1311 78%)';
+  if (entry === 'step') { root.style.background = GLOW; root.style.transition = 'none'; root.style.opacity = 1; }
   (host || document.body).appendChild(root);
-  // live: the village keeps rendering underneath while the portal opens, and its camera follows ours into the liquid
-  if (live) root.style.background = 'transparent';
-  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: !!live, preserveDrawingBuffer: !!window.__labRender });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: !!window.__labRender });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.localClippingEnabled = true;
   renderer.domElement.style.cssText = 'position:absolute;inset:0;display:block';
   root.appendChild(renderer.domElement);
+  if (entry === 'step') renderer.domElement.style.opacity = 0;
   const ui = document.createElement('div'); ui.className = 'lab-ui';
   ui.innerHTML = `
     <div class="lab-title"><h1>Old ITI workshop</h1><p>A well-kept conventional turner and fitter workshop today</p></div>
     <div class="lab-bar"></div>`;
   root.appendChild(ui);
+  if ((entry === 'portal' && bg) || entry === 'step') ui.classList.add('off');   // buttons appear once the portal has delivered you
   const css = document.createElement('style');
   css.textContent = `
     .lab-title{position:absolute;left:26px;top:22px;pointer-events:none;color:#f2efe9;font-family:Inter,system-ui,sans-serif}
@@ -58,7 +68,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
 
   // ---------------------------------------------------------------- render target for the lab picture
   const size = new THREE.Vector2();
-  const rtLab = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true, samples: 4 });
+  const rtLab = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true, samples: mobile ? 0 : 4 });
   const resUniforms = [];
   const uRes = () => { const u = { value: new THREE.Vector2(1, 1) }; resUniforms.push(u); return u; };
   function resizeTargets() {
@@ -172,6 +182,20 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
         m = new THREE.MeshBasicMaterial({ color: 0x0c1216, transparent: true, opacity: 0.82 });
       } else m = new THREE.MeshBasicMaterial({ color: 0x888888 });
       if (/^(floor_mat|S_floor_arrow)/.test(o.name)) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      if (mn.startsWith('BAKED_') && !off.has('wetContact')) {
+        m.onBeforeCompile = sh => {
+          sh.uniforms.uWetContact = wetContact;
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wetWorld;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\nwetWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uWetContact; varying vec3 wetWorld;')
+            .replace('#include <opaque_fragment>', `
+              float seam = abs(wetWorld.x-uWetContact.x);
+              float light = (1.-smoothstep(.025,.50,seam))*uWetContact.y;
+              float ripple = .5+.5*cos(wetWorld.z*10.+sin(wetWorld.x*8.+wetWorld.y*4.));
+              outgoingLight += vec3(.13,.19,.16)*light*(.35+.65*ripple*ripple);
+              #include <opaque_fragment>`);
+        };
+      }
       m.side = src.side; m.clippingPlanes = planes; o.material = m;
       if (mn === 'BAKED_outside' || mn === 'window_plate') L.outside.push(o);
     });
@@ -234,7 +258,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
 
   // ---------------------------------------------------------------- ripple simulation (GPU height field, ping-pong)
   // One small water surface drives the portal membrane, the splash as you pass through it, and the liquid curtain.
-  const SIM_N = 256, SIM_RATE = 60;
+  const SIM_N = mobile ? 128 : 256, SIM_RATE = 60;
   const simRT = [0, 1].map(() => new THREE.WebGLRenderTarget(SIM_N, SIM_N, { type: THREE.HalfFloatType, depthBuffer: false,
     minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
   const quadGeo = new THREE.PlaneGeometry(2, 2);
@@ -306,7 +330,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
         float fres = pow(1.0 - abs(dot(V, N3)), 4.0);
         vec3 H = normalize(V + normalize(vec3(0.3, 0.8, 0.4)));
         float spec = pow(max(dot(N3, H), 0.0), 90.0);
-        float men = smoothstep(0.55, 0.0, abs(min(e.x, e.y) + edgeN - 0.18)) * body;
+        float men = (1.0-smoothstep(0.0, 0.55, abs(min(e.x, e.y) + edgeN - 0.18))) * body;
         c = c * vec3(0.96, 0.985, 1.0) + vec3(0.9, 0.95, 1.0) * (fres * 0.3 + men * 0.12) + vec3(1.0, 0.96, 0.9) * spec * 0.45;
         gl_FragColor = vec4(c, uA * body);
         #include <colorspace_fragment>
@@ -328,6 +352,18 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
         vec2 su = 0.5 + d * vec2(uRes.x / uRes.y, 1.0) * 0.16;          // the screen looks at the middle of the splash
         vec2 g = clamp(simGrad(su), -0.1, 0.1) * uFluid;
         vec2 o = g * 0.3;
+        ${off.has('lensWater') ? '' : `
+        // Three shallow drops trail down the lens as the water film clears.
+        vec2 aspect=vec2(uRes.x/uRes.y,1.);
+        for(int i=0;i<3;i++){
+          float fi=float(i);
+          vec2 center=vec2(.22+.29*fi,.34+.18*sin(fi*4.7)+.44*uFluid);
+          vec2 q=(uv-center)*aspect*vec2(1.,.67);
+          float dist=length(q), radius=.024+.009*sin(fi+1.);
+          float drop=1.-smoothstep(radius*.50,radius,dist);
+          o+=q*drop*.75*uFluid;
+        }`}
+
         vec3 c = vec3(labAt(uv + o * 1.0).r, labAt(uv + o * 1.03).g, labAt(uv + o * 1.06).b);
         float spec = pow(max(0.0, dot(normalize(vec3(-g * 14.0, 1.0)), normalize(vec3(0.35, 0.5, 1.0)))), 40.0);
         c += vec3(1.0, 0.97, 0.92) * spec * 0.08 * uFluid;
@@ -345,27 +381,30 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t;
   })();
   const CARD = { w: 2.3, h: 3.5 };
+  const door = bg?.dataset?.door && !off.has('doorFocus') ? JSON.parse(bg.dataset.door) : null;
+  const halfAngle = Math.tan(Math.PI/10);
+  const startZ = door ? CARD.h*.88/(2*halfAngle*Math.max(.12,door.h)) : 6.4;
   const frontCam = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.01, 100);
   const frontScene = new THREE.Scene();
   const bgMat = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
-    uniforms: { tBg: { value: bgTex }, uZoom: { value: 1 }, uBlur: { value: 0 }, uDim: { value: 0 } },
+    uniforms: { tBg: { value: bgTex }, uZoom: { value: 1 }, uC: { value: new THREE.Vector2(.5,.5) }, uBlur: { value: 0 }, uDim: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tBg; uniform float uZoom, uBlur, uDim; varying vec2 vUv;
-      void main(){ vec2 uv = (vUv - 0.5) / uZoom + 0.5; vec3 c = texture2D(tBg, uv, uBlur).rgb * (1.0 - uDim);
+    fragmentShader: `uniform sampler2D tBg; uniform float uZoom, uBlur, uDim; uniform vec2 uC; varying vec2 vUv;
+      void main(){ vec2 uv = (vUv - uC) / uZoom + uC; vec3 c = texture2D(tBg, uv, uBlur).rgb * (1.0 - uDim);
                    gl_FragColor = vec4(c, 1.0);
                    #include <colorspace_fragment>
       }`,
   });
-  const bgQuad = new THREE.Mesh(quadGeo, bgMat); bgQuad.renderOrder = -10; bgQuad.frustumCulled = false; bgQuad.visible = !live; frontScene.add(bgQuad);
+  const bgQuad = new THREE.Mesh(quadGeo, bgMat); bgQuad.renderOrder = -10; bgQuad.frustumCulled = false; frontScene.add(bgQuad);
   const cardMat = new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
     uniforms: { tLab: { value: rtLab.texture }, tBg: { value: bgTex }, tSim: { value: null }, uRes: uRes(), uT: { value: 0 },
-                uOpen: { value: 0 }, uBead: { value: 0 }, uZoom: { value: 1 }, uAspect: { value: CARD.w / CARD.h } },
+                uOpen: { value: 0 }, uBead: { value: 0 }, uNear: { value: 0 }, uZoom: { value: 1 }, uC: { value: new THREE.Vector2(.5,.5) }, uAspect: { value: CARD.w / CARD.h } },
     vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: STUDIO_GLSL + SIM_GLSL + `
-      uniform sampler2D tBg; uniform float uT, uOpen, uBead, uZoom, uAspect; varying vec2 vUv; varying vec3 vW;
-      vec3 bgAt(vec2 uv, float bias){ return texture2D(tBg, (uv - 0.5) / uZoom + 0.5, bias).rgb; }
+      uniform sampler2D tBg; uniform float uT, uOpen, uBead, uZoom, uAspect, uNear; uniform vec2 uC; varying vec2 vUv; varying vec3 vW;
+      vec3 bgAt(vec2 uv, float bias){ return texture2D(tBg, (uv - uC) / uZoom + uC, bias).rgb; }
       void main(){
         vec2 uv = gl_FragCoord.xy / uRes;
         vec2 p = (vUv - 0.5) * 2.0;                       // -1..1 across the membrane's box
@@ -383,13 +422,13 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
         vec2 o = g * 0.32 + lens;
         vec3 win = vec3(labAt(uv + o * 1.0).r, labAt(uv + o * 1.06).g, labAt(uv + o * 1.12).b);
         vec3 thick = bgAt(uv + o * 2.2 - lens * 2.0, 3.0) * vec3(0.9, 0.95, 1.0);
-        vec3 c = mix(win, thick, smoothstep(-0.05, 0.0, d) * 0.85);
+        vec3 c = mix(win, thick, smoothstep(-0.05, 0.0, d) * 0.85 * (1.0 - uNear));   // the bright rim fades as you reach the surface
         // light on the water: sky sheen, sun glints on ripple crests, a bright meniscus line, warm underglow
         vec3 N3 = normalize(vec3(g * 9.0 + lens * 6.0, 1.0));
         float spec = pow(max(dot(N3, normalize(vec3(-0.35, 0.55, 1.0))), 0.0), 70.0);
         float sheen = pow(1.0 - N3.z, 2.0);
         float men = smoothstep(0.012, 0.0, abs(d + 0.008));
-        c += vec3(1.0, 0.97, 0.92) * spec * 0.6 + vec3(0.8, 0.88, 1.0) * sheen * 0.25 + vec3(1.0, 0.98, 0.95) * men * 0.32;
+        c += (vec3(1.0, 0.97, 0.92) * spec * 0.6 + vec3(0.8, 0.88, 1.0) * sheen * 0.25 + vec3(1.0, 0.98, 0.95) * men * 0.32) * (1.0 - 0.75 * uNear);
         c += vec3(1.0, 0.55, 0.15) * smoothstep(-0.25, 0.0, d) * smoothstep(0.1, -0.9, p.y) * 0.10;
         // faint caustics drifting through the liquid so it reads as water even over the dark studio
         vec2 cq = p * 6.0 + g * 20.0;
@@ -411,7 +450,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     fragmentShader: `uniform float uA; varying vec2 vUv; void main(){ float r = length((vUv - 0.5) * vec2(1.0, 2.6)); gl_FragColor = vec4(vec3(1.0, 0.6, 0.25) * exp(-r * r * 9.0) * 0.30 * uA, 1.0); }`,
   });
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.8), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.y = -CARD.h * 0.45; pool.frustumCulled = false;
-  pool.renderOrder = -5; pool.visible = !live; frontScene.add(pool);
+  pool.renderOrder = -5; frontScene.add(pool);
 
   const VIEWS = {
     doll: { p: new THREE.Vector3(15.5, 13.5, 17.5), t: new THREE.Vector3(-0.4, 0.6, 0), fov: 36, min: 9, max: 40, pol: [0.25, 1.35] },
@@ -420,7 +459,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
   // the pane opens onto the lab world just beyond the dollhouse orbit
   const PORTAL = { S: 2.4, anchor: VIEWS.doll.p.clone().sub(VIEWS.doll.t).multiplyScalar(0.86).add(VIEWS.doll.t), q: new THREE.Quaternion() };
   PORTAL.q.setFromRotationMatrix(new THREE.Matrix4().lookAt(PORTAL.anchor, VIEWS.doll.t, new THREE.Vector3(0, 1, 0)));
-  const _v = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _pc = new THREE.Vector3(), _uc = new THREE.Vector2();
   function mapPortalCamera() {      // the lab camera sits where the front camera would be on the far side of the pane
     _v.copy(frontCam.position).multiplyScalar(PORTAL.S).applyQuaternion(PORTAL.q).add(PORTAL.anchor);
     camera.position.copy(_v); camera.quaternion.copy(PORTAL.q).multiply(frontCam.quaternion);
@@ -471,6 +510,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       const s = lerp(sx0, sx1, ease(k));
       const g = Math.sin(Math.PI * Math.min(1, k * 1.04));
       setSweep(from, s, -dir, g * 0.5, false); setSweep(to, s, dir, g * 0.5);
+      wetContact.value.set(s, g);
       curtain.position.set(s, ROOM.h / 2 - 0.05, 0);
       curtainMat.uniforms.uA.value = sstep(0.0, 0.08, k) * (1.0 - sstep(0.92, 1.0, k));
       if (Math.random() < 0.5) sim.drop(0.05 + 0.9 * Math.random(), 0.1 + 0.85 * Math.random(), 0.03 + 0.02 * Math.random(), 0.18);
@@ -478,7 +518,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       if (inRoom && !splashed && Math.abs(camera.position.x - s) < 0.35) { splashed = true; fluid = 1; sim.drop(0.5, 0.5, 0.06, 1.2); }
       if (k > 0.5 && titleEl.dataset.m !== (toNew ? 'n' : 'o')) { titleEl.dataset.m = toNew ? 'n' : 'o'; titleEl.textContent = toNew ? 'New ITI workshop' : 'Old ITI workshop'; titleEl.style.opacity = 1; }
     }, () => {
-      show(from, false); settle(to); curtain.visible = false; mode = toNew ? 'new' : 'old'; busy = false;
+      wetContact.value.y = 0; show(from, false); settle(to); curtain.visible = false; mode = toNew ? 'new' : 'old'; busy = false;
       subEl.textContent = toNew ? 'Smart, safe and industry-ready: the same room after PM-SETU' : 'A well-kept conventional turner and fitter workshop today';
       refreshButtons();
     });
@@ -486,7 +526,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
 
   // ---------------------------------------------------------------- portal choreography
   // one deterministic timeline (seconds) so playback and test renders agree
-  const PT = { bead: 0.1, open: 0.4, build0: 0.7, build: 4.2, push0: 3.3, push: 2.7, splash: 4.9, cross: 5.25, end: 6.0 };
+  const PT = { bead: 0.1, open: 0.4, build0: 0.7, build: 4.2, push0: 2.2, push: 3.4, splash: 5.3, cross: 5.6, end: 6.6 };
   const spring = x => x <= 0 ? 0 : 1 - Math.exp(-4.2 * x) * Math.cos(8.0 * x);
   function portalDrops(t0, t1) {           // drops scheduled in [t0, t1)
     const at = (t) => t >= t0 && t < t1;
@@ -507,7 +547,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     const open = Math.max(0, spring(t - PT.open));
     cardMat.uniforms.uBead.value = bead; cardMat.uniforms.uOpen.value = open;
     poolMat.uniforms.uA.value = Math.min(1, open);
-    const kb0 = live ? 0 : sstep(0.3, 1.6, t); bgMat.uniforms.uBlur.value = 3.0 * kb0; bgMat.uniforms.uDim.value = 0.22 * kb0;
+    const kb0 = sstep(0.3, 1.6, t); bgMat.uniforms.uBlur.value = (door ? 1.40 : 3.0) * kb0; bgMat.uniforms.uDim.value = (door ? .10 : .22) * kb0;
     // 2. the old lab prints itself on the far side
     const kb = Math.min(1, Math.max(0, (t - PT.build0) / PT.build)), h = lerp(-0.3, ROOM.h + 0.3, ease(kb));
     if (kb >= 1) settle(labs.old); else setBuild(labs.old, h, Math.sin(Math.PI * Math.min(1, kb * 1.15)));
@@ -515,17 +555,24 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     sheet.scale.set(ROOM.x1 * 2 + 1.2, ROOM.z1 * 2 + 1.2, 1); sheetMat.uniforms.uA.value = Math.sin(Math.PI * kb);
     // 3. push into the liquid
     const kp = Math.min(1, Math.max(0, (t - PT.push0) / PT.push)), ep = ease(kp);
-    frontCam.position.set(lerp(0.32, 0, ep), lerp(0.05, 0, ep), lerp(6.4, -0.35, ep));
+    if(door){
+      const advance = (a => .5*a + .5*sstep(0,1,a))(Math.min(1,Math.max(0,(t-PT.push0)/(PT.cross-PT.push0))));   // eased, but with a steadier middle than a plain smoothstep
+      const z = t<PT.cross ? startZ*Math.pow(.04/startZ,advance) : lerp(.04,-.35,sstep(PT.cross,PT.end,t));   // steady-rate dolly: each moment closes the same fraction of the distance
+      const g = 1 - sstep(0.30, 0.95, advance), zz = Math.max(z, .04);    // the portal stays pinned on the door as it grows, then glides to centre frame
+      frontCam.position.set(-door.x*zz*halfAngle*frontCam.aspect*g, -door.y*zz*halfAngle*g, z);
+      frontCam.lookAt(frontCam.position.x,frontCam.position.y,z-1);
+    } else {
+      frontCam.position.set(lerp(0.32, 0, ep), lerp(0.05, 0, ep), lerp(6.4, -0.35, ep));
     frontCam.lookAt(frontCam.position.x * 0.2, 0, frontCam.position.z - 5);
-    const z = frontCam.position.z, zoom = live ? 1 : 1 + 0.3 * (1 - Math.max(z, 0) / 6.4);
-    bgMat.uniforms.uZoom.value = zoom; cardMat.uniforms.uZoom.value = zoom;
-    frontCam.updateMatrixWorld();
-    const was = phase;
-    phase = t >= PT.cross ? 'studio' : 'portal';
-    if (live) {
-      if (phase === 'portal') live.onCam(frontCam);
-      else if (was === 'portal') { root.style.background = '#080807'; live.onCross(); }
     }
+    cardMat.uniforms.uNear.value = sstep(1.4, 0.2, frontCam.position.z);
+    // the village behind only eases forward a touch, around the portal itself, so the whole entrance stays in frame
+    const z = frontCam.position.z, zoom = 1 + 0.10 * (1 - Math.max(z, 0) / startZ);
+    frontCam.updateMatrixWorld(); frontCam.updateProjectionMatrix();
+    _pc.set(0, 0, 0).project(frontCam); if (frontCam.position.z > 0.3) _uc.set(.5 + .5 * _pc.x, .5 + .5 * _pc.y); else _uc.set(.5, .5);
+    bgMat.uniforms.uZoom.value = zoom; cardMat.uniforms.uZoom.value = zoom;
+    bgMat.uniforms.uC.value.copy(_uc); cardMat.uniforms.uC.value.copy(_uc);
+    phase = t >= PT.cross ? 'studio' : 'portal';
     fluid = t >= PT.cross ? Math.exp(-(t - PT.cross) * 1.2) : 0;
     mapPortalCamera(); controls.target.copy(VIEWS.doll.t);
   }
@@ -578,7 +625,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     renderer.setRenderTarget(rtLab); renderer.setClearColor(0x000000, 0); renderer.clear();
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    if (phase === 'portal') { if (live) { renderer.setClearColor(0x000000, 0); renderer.clear(); } renderer.render(frontScene, frontCam); }
+    if (phase === 'portal') renderer.render(frontScene, frontCam);
     else {
       renderer.autoClear = false; renderer.clear();
       renderer.render(compScene, orthoCam);
@@ -612,6 +659,15 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     root.style.transition = 'none'; root.style.opacity = 1;
     await Promise.all([labs.old.mesh.initialized, labs.old.ready]);
     runPortal();
+  } else if (entry === 'step') {
+    // no camera move and no zoom: we stand where the portal let us out, looking into the dollhouse while the old lab prints itself
+    controls.enabled = false; view = 'doll'; setCut(1);
+    camera.position.copy(PORTAL.anchor); controls.target.copy(VIEWS.doll.t); camera.fov = VIEWS.doll.fov; camera.updateProjectionMatrix(); camera.lookAt(VIEWS.doll.t);
+    await Promise.all([labs.old.mesh.initialized, labs.old.ready]);
+    fluid = 1; liveSim = true; sim.reset(); sim.drop(0.5, 0.5, 0.06, 1.6);
+    const cv = renderer.domElement; cv.style.transition = 'opacity .55s ease'; requestAnimationFrame(() => { cv.style.opacity = 1; });
+    setTimeout(() => { root.style.background = '#080807'; }, 700);
+    assemble(labs.old, () => { applyLimits(VIEWS.doll); controls.enabled = true; ui.classList.remove('off'); refreshButtons(); });
   } else {
     requestAnimationFrame(() => { root.style.opacity = 1; });
     await Promise.all([labs.old.mesh.initialized, labs.old.ready]);

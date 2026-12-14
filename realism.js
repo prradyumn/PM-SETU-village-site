@@ -1,0 +1,70 @@
+// PM-SETU · atmosphere pass: sun shafts through trees and roofs, and low morning mist over the river.
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+export function installRealism(v) {
+  const { THREE, scene, camera, composer, toThree } = v;
+
+  // ---- sun shafts: radial light scattering from the sun's screen position, masked by the bright sky
+  const shafts = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(.5, .5) }, uAmt: { value: 0 }, uAspect: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uAmt, uAspect; varying vec2 vUv;
+      void main(){
+        vec4 base = texture2D(tDiffuse, vUv);
+        if (uAmt < .001) { gl_FragColor = base; return; }
+        vec2 d = (vUv - uSun) * (1. / 36.) * .92; vec2 p = vUv; float decay = 1.; vec3 acc = vec3(0.);
+        for (int i = 0; i < 36; i++) { p -= d; vec3 s = texture2D(tDiffuse, p).rgb;
+          float l = dot(s, vec3(.2126,.7152,.0722)); acc += s * smoothstep(.72, 1.35, l) * decay; decay *= .955; }
+        vec2 q = (vUv - uSun) * vec2(uAspect, 1.); float fall = exp(-dot(q, q) * 2.2);
+        gl_FragColor = vec4(base.rgb + acc * (1. / 36.) * uAmt * vec3(1., .86, .66) * (.35 + .65 * fall), base.a);
+      }`,
+  });
+  // shafts work on scene-linear light: before the output transform (OutputPass, or the village's grade pass that replaces it)
+  let out = composer.passes.findIndex(p => p.isOutputPass || p.constructor?.name === 'OutputPass');
+  if (out < 0) out = composer.passes.indexOf(v.effects.grade);
+  composer.insertPass(shafts, out >= 0 ? out : composer.passes.length);
+  const sunW = new THREE.Vector3(), camDir = new THREE.Vector3();
+  const render0 = shafts.render.bind(shafts);
+  shafts.render = (...a) => {
+    sunW.copy(v.sunDir).multiplyScalar(4000).add(camera.position);
+    camera.getWorldDirection(camDir);
+    const facing = camDir.dot(v.sunDir);                 // only when looking roughly toward the sun
+    sunW.project(camera);
+    shafts.uniforms.uSun.value.set(sunW.x * .5 + .5, sunW.y * .5 + .5);
+    shafts.uniforms.uAmt.value = THREE.MathUtils.smoothstep(facing, .15, .7) * 1.1;
+    shafts.uniforms.uAspect.value = camera.aspect;
+    render0(...a);
+  };
+
+  // ---- river mist: soft drifting layers hugging the water, fading near the camera so no edges show
+  const mistMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { uT: { value: 0 }, uCam: { value: new THREE.Vector3() } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vW = (modelMatrix*vec4(position,1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW,1.); }',
+    fragmentShader: `uniform float uT; uniform vec3 uCam; varying vec2 vUv; varying vec3 vW;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+        return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      void main(){
+        vec2 p = vW.xz * .045 + vec2(uT * .012, uT * .004);
+        float m = n(p) * .55 + n(p * 2.3 + 7.) * .3 + n(p * 5.1 - 3.) * .15;
+        float edge = smoothstep(0., .22, vUv.x) * smoothstep(1., .78, vUv.x) * smoothstep(0., .08, vUv.y) * smoothstep(1., .92, vUv.y);
+        float near = smoothstep(18., 70., distance(vW, uCam));
+        float a = smoothstep(.42, .85, m) * edge * near * .16;
+        gl_FragColor = vec4(vec3(.86, .89, .9), a);
+      }`,
+  });
+  const cx = y => 75 + 12 * Math.sin(y / 90), hw = y => 34 + 4 * Math.sin(y / 61 + 1.3);
+  const mist = new THREE.Group();
+  for (let y = -330; y <= 330; y += 55) {
+    for (const lift of [.55, 1.35]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(hw(y) * 2 + 26, 70), mistMat);
+      m.rotation.x = -Math.PI / 2; m.rotation.z = Math.atan2(cx(y + 1) - cx(y - 1), 2) * -1;
+      m.position.copy(toThree(cx(y), y, lift + .02)); m.renderOrder = 3; mist.add(m);
+    }
+  }
+  scene.add(mist);
+  const mistRender = () => { mistMat.uniforms.uT.value = performance.now() / 1000; mistMat.uniforms.uCam.value.copy(camera.position); };
+  mist.children[0].onBeforeRender = mistRender;
+  return { shafts, mist };
+}

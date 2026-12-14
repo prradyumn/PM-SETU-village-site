@@ -523,3 +523,12 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+Astra campus and village pass
+The campus geometry, signage, Cycles atlas, village effects, synthesised audio
+and transition additions were authored for this copy. Campus minerals reuse
+the existing concrete texture. No external audio, typeface or model was added.
+The campus loader uses GLTFLoader.js and its BufferGeometryUtils.js dependency
+from three.js r170, served by cdn.jsdelivr.net. Both use the three.js MIT
+licence reproduced above. The direct beauty pass uses the same release's
+MIT-licensed RenderPass. Blender 5.2.2 and Cycles were authoring tools.

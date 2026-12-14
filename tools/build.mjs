@@ -1,6 +1,6 @@
 // Builds the web assets the page loads (data/, tex/, lab/) from the originals in source/.
 //   cd tools && npm install && npm run build            (all steps)
-//   node build.mjs world sky tex lab splats             (some steps)
+//   node build.mjs world sky tex lab splats campus player   (some steps)
 // Needs `basisu` (Basis Universal, `brew install basis_universal`) and `cwebp` on PATH.
 import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import os from 'os';
 import { execFile } from 'child_process'; import { promisify } from 'util';
@@ -9,7 +9,7 @@ import sharp from 'sharp'; import { MeshoptEncoder } from 'meshoptimizer';
 const run = promisify(execFile);
 const ROOT = path.resolve(import.meta.dirname, '..'), SRC = path.join(ROOT, 'source');
 const out = (...p) => { const f = path.join(ROOT, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
-const steps = process.argv.slice(2).length ? process.argv.slice(2) : ['world', 'sky', 'tex', 'lab', 'splats'];
+const steps = process.argv.slice(2).length ? process.argv.slice(2) : ['world', 'sky', 'tex', 'lab', 'splats', 'campus', 'player'];
 const kb = n => (n / 1024).toFixed(0) + ' KB';
 const size = f => fs.statSync(f).size;
 
@@ -240,5 +240,45 @@ async function buildSplats() {
   }
 }
 
-const S = { world: buildWorld, sky: buildSky, tex: buildTex, lab: buildLab, splats: buildSplats };
+// ---------------------------------------------------------------- ITI campus + playable student: base64 JSON -> gzip'd meshopt GLB
+async function gltfIO() {
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { EXTMeshoptCompression, KHRONOS_EXTENSIONS } = await import('@gltf-transform/extensions');
+  await MeshoptEncoder.ready;
+  // every Khronos extension (unlit materials above all): an unregistered one is silently dropped on read
+  return { io: new NodeIO().registerExtensions([EXTMeshoptCompression, ...KHRONOS_EXTENSIONS]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }), EXTMeshoptCompression };
+}
+async function compressDoc(doc, EXTMeshoptCompression, q) {
+  const { reorder, quantize, resample, dedup, prune } = await import('@gltf-transform/functions');
+  await doc.transform(dedup(), prune({ keepAttributes: true }), resample(),   // keep UVs: textures are bound at load time, not in the file
+    reorder({ encoder: MeshoptEncoder }), quantize(q));
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+}
+async function buildCampus() {
+  const { io, EXTMeshoptCompression } = await gltfIO();
+  const js = JSON.parse(fs.readFileSync(path.join(SRC, 'campus', 'iti_campus.gltf.json'), 'utf8'));
+  // the masonry atlas is loaded on its own (JPG): keep which materials use it, drop the image from the GLB
+  const masonry = [];
+  for (const m of js.materials || []) if (m.pbrMetallicRoughness?.baseColorTexture) { masonry.push(m.name); delete m.pbrMetallicRoughness.baseColorTexture; }
+  delete js.images; delete js.textures; delete js.samplers;
+  const uri = js.buffers[0].uri, bin = Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64');
+  js.buffers = [{ byteLength: bin.length, uri: 'buf.bin' }];
+  const doc = await io.readJSON({ json: js, resources: { 'buf.bin': new Uint8Array(bin) } });
+  await compressDoc(doc, EXTMeshoptCompression, { quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 14 });
+  doc.getRoot().setExtras({ masonry });
+  const f = out('campus', 'iti_campus.bin'); fs.writeFileSync(f, zlib.gzipSync(Buffer.from(await io.writeBinary(doc)), { level: 9 }));
+  fs.copyFileSync(path.join(SRC, 'campus', 'iti_campus_masonry.jpg'), out('campus', 'iti_campus_masonry.jpg'));
+  console.log('campus', kb(size(f)));   // the masonry atlas stays JPG: ETC1S blotches its plaster and lettering
+}
+async function buildPlayer() {
+  const { io, EXTMeshoptCompression } = await gltfIO();
+  const glb = Buffer.from(JSON.parse(fs.readFileSync(path.join(SRC, 'player', 'student.json'), 'utf8')).glb, 'base64');
+  const doc = await io.readBinary(new Uint8Array(glb));
+  await compressDoc(doc, EXTMeshoptCompression, { quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeWeight: 8 });
+  const f = out('player', 'student.bin'); fs.writeFileSync(f, zlib.gzipSync(Buffer.from(await io.writeBinary(doc)), { level: 9 }));
+  fs.copyFileSync(path.join(SRC, 'player', 'walk.json'), out('player', 'walk.json'));   // plain JSON: hosts compress it on the way
+  console.log('student', kb(glb.length), '->', kb(size(f)));
+}
+
+const S = { world: buildWorld, sky: buildSky, tex: buildTex, lab: buildLab, splats: buildSplats, campus: buildCampus, player: buildPlayer };
 for (const s of steps) { const t = Date.now(); await S[s](); console.log(`-- ${s} done in ${((Date.now() - t) / 1000).toFixed(1)}s`); }
