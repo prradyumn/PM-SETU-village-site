@@ -41,9 +41,17 @@ export function makeGlassPortal(THREE, { envMap = null, w = 2.5, h = 3.6 } = {})
           totalEmissiveRadiance += vec3(.55, .8, 1.) * (.05 + .1 * uNear) * smoothstep(1., .2, r) * (.75 + .25 * sin(uT * 1.3 + r * 6.)); }`);
   };
   glass.customProgramCacheKey = () => 'iti-portal-glass';
+  // From afar the pane is a few dozen pixels, but real transmission still re-renders everything behind it at full size every
+  // frame. Beyond ~30 m it swaps to the same glass without transmission: see-through by blending, same ripples and glow.
+  const farGlass = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(.82, .9, 1), transparent: true, opacity: .42, depthWrite: false, roughness: .2, metalness: 0,
+    clearcoat: 1, clearcoatRoughness: .04, normalMap: ripple, normalScale: new THREE.Vector2(.28, .28),
+    envMap, envMapIntensity: 1.3, side: THREE.DoubleSide, iridescence: .35, iridescenceIOR: 1.25,
+  });
+  farGlass.onBeforeCompile = glass.onBeforeCompile; farGlass.customProgramCacheKey = () => 'iti-portal-glass-far';
   const disc = new THREE.Mesh(new THREE.CircleGeometry(.5, 96), glass); disc.scale.set(w, h, 1); g.add(disc);
   // the rim: a thin bevel of brighter glass that catches the light, like the edge of a pane of crystal
-  const rimM = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(.96, .99, 1), roughness: .08, metalness: 0, clearcoat: 1, transmission: .6, thickness: .1,
+  const rimM = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(.96, .99, 1), roughness: .08, metalness: 0, clearcoat: 1,
     emissive: new THREE.Color(.62, .82, 1), emissiveIntensity: .35, envMap, envMapIntensity: 1.6 });
   const rim = new THREE.Mesh(new THREE.TorusGeometry(.5, .018, 12, 160), rimM); rim.scale.set(w, h, w); g.add(rim);
   // its light pooled on the floor
@@ -53,8 +61,15 @@ export function makeGlassPortal(THREE, { envMap = null, w = 2.5, h = 3.6 } = {})
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5, 2.4), poolM); pool.rotation.x = -Math.PI / 2; pool.renderOrder = 3; g.add(pool);
 
   let near = 0, want = 0;
+  const _w = new THREE.Vector3();
   return Object.assign(g, {
     hit: disc, pool,
+    // close: real refracting glass; far: the cheap pane (with a little hysteresis so it doesn't flicker at the boundary)
+    lod(cam) { const d = cam.distanceTo(g.getWorldPosition(_w));
+      if (disc.material === glass && d > 32) disc.material = farGlass; else if (disc.material === farGlass && d < 27) disc.material = glass; },
+    // compile both looks up front, so the swap never stalls a frame
+    warm(renderer, camera, scene) { const m = new THREE.Mesh(disc.geometry);
+      return Promise.all([glass, farGlass].map(mat => { m.material = mat; return renderer.compileAsync(m, camera, scene); })); },
     setFloor(y) { pool.position.y = y - g.position.y + .02; },
     near(k) { want = Math.max(want, k); },
     tick(dt) {

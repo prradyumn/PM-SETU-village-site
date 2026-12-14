@@ -7,10 +7,14 @@ export function install(v = window.__v) {
   const disabled = new Set((query.get('off') || '').split(','));
   const flags = Object.fromEntries(['grade','edges','bloom','dust','ambience','reflectionCache','shadowCache']
     .map(name => [name, !disabled.has(name)]));
-  let tier = phone ? 2 : 0;
+  let tier = query.has('tier') ? +query.get('tier') : phone ? 2 : 0;
   const top = Math.min(devicePixelRatio || 1, 2);
-  const scales = phone ? [Math.min(top, 1.25), 1, .85, .7] : [Math.min(top, 1.6), Math.min(top, 1.35), 1.1, .9];
+  // render scale per tier. Never below 1 on a desktop: under that a Retina screen looks softer than a plain one.
+  const scales = phone ? [Math.min(top, 1.25), 1, .85, .7] : [Math.min(top, 2), Math.min(top, 1.6), Math.min(top, 1.3), 1];
   const shadowModels = scene.children.filter(o => o.isInstancedMesh && Array.isArray(o.material) && o.material.every(m => !m.colorWrite));
+  // the invisible tree canopies only ever cast shadows: put them on a layer only the sun's shadow camera renders
+  const sunL = scene.children.find(o => o.isDirectionalLight && o.castShadow);
+  if (sunL) { sunL.shadow.camera.layers.enable(2); for (const mesh of shadowModels) mesh.layers.set(2); }
   const cachedFocus = new THREE.Vector3(Infinity,0,0);
   let cachedExtent = 0;
 
@@ -83,7 +87,7 @@ export function install(v = window.__v) {
   };
   const sound=ambience(v);
   function configure(){
-    const scale=scales[tier];renderer.setPixelRatio(scale);composer.setPixelRatio(scale);
+    const scale=query.has('render')?1:scales[tier];renderer.setPixelRatio(scale);composer.setPixelRatio(scale);composer.setSize(innerWidth,innerHeight);
     gd.uniforms.uPixel.value.set(1/(innerWidth*scale),1/(innerHeight*scale));
     gd.uniforms.uGrade.value=Number(flags.grade);
     gd.uniforms.uEdges.value=Number(flags.edges);
@@ -92,40 +96,48 @@ export function install(v = window.__v) {
     e.bloom.enabled=flags.bloom && tier===0 && !phone;
     if(!linear){e.bloom.threshold=2.25;e.bloom.strength=.11;e.bloom.radius=.35;}
     // Use one beauty render at all tiers. Baked occlusion persists on phones.
-    e.ao.enabled=!phone && tier<=1 && !query.has('noao');
+    e.ao.enabled=!phone && tier<=2 && !query.has('noao');
     // MSAA only where the scene itself is drawn: N8AO's beauty target, or the composer's buffers when AO is off
-    const msaa=query.has('msaa')?+query.get('msaa'):[4,4,2,0][tier], setS=(t,n)=>{if(t&&t.samples!==n){t.samples=n;t.dispose();}};
+    const msaa=query.has('msaa')?+query.get('msaa'):[4,4,4,0][tier], setS=(t,n)=>{if(t&&t.samples!==n){t.samples=n;t.dispose();}};
     setS(e.ao.beautyRenderTarget,msaa);
     setS(composer.readBuffer,e.ao.enabled?0:msaa); setS(composer.writeBuffer,e.ao.enabled?0:msaa);
     e.beauty.enabled=!e.ao.enabled;
     sound.enable(flags.ambience);
   }
-  let elapsed=0,frames=0,slow=0,settle=1100,still=0;const lastCam=new THREE.Vector3();
+  // Adaptive quality, judged against what the screen can actually show. The refresh cap (30 Hz in Low Power Mode, 60, 120 on
+  // ProMotion) is the fastest rate ever sustained, snapped up to a standard rate: running at the cap is not "slow", so a
+  // 30 fps-capped Mac keeps full resolution. Too slow for 2 windows: one tier down. Comfortably at the cap for a while: one
+  // tier back up (5 s, then longer after each time that tier proved too heavy; twice too heavy and it stays down).
+  const RATES=[30,60,75,90,120,144,165,240];
+  let elapsed=0,frames=0,slow=0,good=0,settle=1600,best=0;
+  const failed=new Array(scales.length).fill(0);
+  const refresh=()=>{const r=RATES.find(x=>x>=best*.94);return r||best;};
   function tick(dt,focus,extent){
     const ms=performance.now();
     dustMaterial.uniforms.uTime.value+=dt;
     const dirty=!flags.shadowCache || cachedFocus.distanceToSquared(focus)>.36 || extent!==cachedExtent;
     renderer.shadowMap.autoUpdate=false;
-    renderer.shadowMap.needsUpdate=dirty;
-    for(const mesh of shadowModels)mesh.visible=dirty;
+    if(dirty)renderer.shadowMap.needsUpdate=true;          // never clear a redraw someone else asked for
+    if(!sunL)for(const mesh of shadowModels)mesh.visible=dirty;
     if(dirty){cachedFocus.copy(focus);cachedExtent=extent;v.effects.placeShadow(focus);}
-    if(query.has('record'))return;
-    still=camera.position.distanceToSquared(lastCam)<1e-4?still+dt:0;lastCam.copy(camera.position);
-    if(document.hidden || dt>.17){elapsed=0;frames=0;return}
+    if(query.has('record')||query.has('tier'))return;
+    if(document.hidden || dt>.25){elapsed=0;frames=0;return}
     if(ms<settle)return;
     elapsed+=dt;frames++;
-    if(elapsed>1.2){
-      slow=frames/elapsed<56.5?slow+1:0;
-      if(slow>=2 && tier<scales.length-1 && still>0.6){tier++;configure();slow=0;settle=ms+650}
-      elapsed=0;frames=0;
-    }
+    if(elapsed<1.2)return;
+    const fps=frames/elapsed;elapsed=0;frames=0;
+    best=Math.max(best,fps);
+    const cap=refresh();
+    if(fps<cap*.86){good=0;if(++slow>=2&&tier<scales.length-1){failed[tier]++;tier++;slow=0;configure();settle=ms+900;}}
+    else{slow=0;
+      if(fps>=cap*.97&&tier>0&&failed[tier-1]<2&&++good>=Math.round(4*(1+failed[tier-1]*2))){tier--;good=0;configure();settle=ms+900;}}
   }
   function set(name,on){if(!(name in flags))throw new RangeError('Unknown village effect '+name);
     flags[name]=!!on;configure();cachedExtent=0;}
   configure();addEventListener('resize',configure);
   // the village frees its shadow map while the lab is open: redraw it on the next tick
   function invalidate(){cachedExtent=0;cachedFocus.set(Infinity,0,0);}
-  return {flags,set,tick,invalidate,get tier(){return tier}};
+  return {flags,set,tick,invalidate,refresh:configure,get tier(){return tier},get cap(){return refresh()}};
 }
 
 function ambience(v){

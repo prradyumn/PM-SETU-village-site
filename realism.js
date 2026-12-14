@@ -1,5 +1,6 @@
 // PM-SETU · atmosphere pass: sun shafts through trees and roofs, and low morning mist over the river.
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function installRealism(v) {
   const { THREE, scene, camera, composer, toThree } = v;
@@ -33,7 +34,9 @@ export function installRealism(v) {
     shafts.uniforms.uSun.value.set(sunW.x * .5 + .5, sunW.y * .5 + .5);
     shafts.uniforms.uAmt.value = THREE.MathUtils.smoothstep(facing, .15, .7) * 1.1;
     shafts.uniforms.uAspect.value = camera.aspect;
-    render0(...a);
+    // facing away from the sun there's nothing to add: skip the full-screen copy and leave the image where it is
+    shafts.needsSwap = shafts.uniforms.uAmt.value >= .001;
+    if (shafts.needsSwap) render0(...a);
   };
 
   // ---- river mist: soft drifting layers hugging the water, fading near the camera so no edges show
@@ -55,16 +58,16 @@ export function installRealism(v) {
       }`,
   });
   const cx = y => 75 + 12 * Math.sin(y / 90), hw = y => 34 + 4 * Math.sin(y / 61 + 1.3);
-  const mist = new THREE.Group();
+  // all 26 sheets in one mesh: one draw call, and its uniforms update whenever any of it is on screen
+  const sheets = [], o = new THREE.Object3D();
   for (let y = -330; y <= 330; y += 55) {
     for (const lift of [.55, 1.35]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(hw(y) * 2 + 26, 70), mistMat);
-      m.rotation.x = -Math.PI / 2; m.rotation.z = Math.atan2(cx(y + 1) - cx(y - 1), 2) * -1;
-      m.position.copy(toThree(cx(y), y, lift + .02)); m.renderOrder = 3; mist.add(m);
+      o.rotation.set(-Math.PI / 2, 0, Math.atan2(cx(y + 1) - cx(y - 1), 2) * -1); o.position.copy(toThree(cx(y), y, lift + .02)); o.updateMatrix();
+      sheets.push(new THREE.PlaneGeometry(hw(y) * 2 + 26, 70).applyMatrix4(o.matrix));
     }
   }
+  const mist = new THREE.Mesh(mergeGeometries(sheets), mistMat); mist.renderOrder = 3; mist.userData.noReflect = true;
   scene.add(mist);
-  const mistRender = () => { mistMat.uniforms.uT.value = performance.now() / 1000; mistMat.uniforms.uCam.value.copy(camera.position); };
-  mist.children[0].onBeforeRender = mistRender;
+  mist.onBeforeRender = () => { mistMat.uniforms.uT.value = performance.now() / 1000; mistMat.uniforms.uCam.value.copy(camera.position); };
   return { shafts, mist };
 }

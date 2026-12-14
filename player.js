@@ -19,8 +19,8 @@ export async function installPlayer(v) {
   { const g = blobC.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(blobC), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   blob.rotation.x = -Math.PI / 2; blob.renderOrder = 2; blob.visible = false; scene.add(blob);
-  const fill = new THREE.PointLight(0xfff1df, 0, 7, 2), rim = new THREE.DirectionalLight(0xbfdcff, 0);
-  rig.add(fill); fill.position.set(0, 1.6, 0); scene.add(rim); scene.add(rim.target);
+  // fill and rim live in the student's own shader (student.js): no extra lights in the village
+  const envMap = v.effects.environment; model.traverse(o => { if (o.isMesh && o.material && envMap) o.material.envMap = envMap; });
 
   // ---- the liquid portal at the ITI main door lives in the village (index.html, v.portal); the student only walks into it
   const door = v.portal.position.clone();
@@ -74,7 +74,7 @@ export async function installPlayer(v) {
     pos.copy(toThree(sp.xb, sp.yb, ground(sp.xb, sp.yb)));
     const d = new THREE.Vector3().subVectors(door, pos); yaw = camYaw = Math.atan2(d.x, d.z);
     vy = 0; grounded = true; entering = false;
-    P.active = true; rig.visible = beam.visible = blob.visible = true; fill.intensity = 2.2; rim.intensity = .6;
+    P.active = true; rig.visible = beam.visible = blob.visible = true; ST.fill.value = .28;
     if (sp.away) yaw = camYaw = yaw + Math.PI;     // coming back out of the lab: walk away from the door
     orbit.enabled = false; hud.style.display = exitBtn.style.display = '';
     hud.innerHTML = 'W A S D move · Shift run · Space jump · drag to look (double-click for mouse-look) · wheel zoom<br><b>Follow the light to the ITI main entrance and step through the portal</b>';
@@ -93,7 +93,7 @@ export async function installPlayer(v) {
   // the view the ITI button glides to before handing control to the student, facing the door
   P.viewFor = sp => { const at = toThree(sp.xb, sp.yb, ground(sp.xb, sp.yb)), d = new THREE.Vector3().subVectors(door, at); return viewAt(at, Math.atan2(d.x, d.z)); };
   function stop() {
-    P.active = false; rig.visible = beam.visible = blob.visible = false; fill.intensity = 0; rim.intensity = 0;
+    P.active = false; rig.visible = beam.visible = blob.visible = false; ST.fill.value = 0;
     hud.style.display = exitBtn.style.display = 'none'; orbit.enabled = true; document.exitPointerLock?.();
     orbit.target.copy(pos).add(new THREE.Vector3(0, 1.4, 0)); orbit.update();
   }
@@ -130,8 +130,6 @@ export async function installPlayer(v) {
 
     rig.position.copy(pos); rig.rotation.y = yaw + FACE;
     blob.position.set(pos.x, gz + .03, pos.z); blob.material.opacity = THREE.MathUtils.clamp(1 - (pos.y - gz) * 0.8, .25, 1); blob.scale.setScalar(1 + (pos.y - gz) * .4);
-    fill.position.set(-Math.sin(camYaw - yaw - FACE) * 1.6, 1.7, -Math.cos(camYaw - yaw - FACE) * 1.6);
-    rim.position.set(pos.x + Math.sin(camYaw) * 6, pos.y + 4, pos.z + Math.cos(camYaw) * 6); rim.target.position.copy(pos);
 
     ST.animate(dt, speedS, grounded, land);
 
