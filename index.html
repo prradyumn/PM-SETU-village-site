@@ -29,7 +29,7 @@
   @media(max-width:820px){#ui{bottom:10px;flex-wrap:wrap;gap:4px}#ui button{padding:9px 10px;font-size:12px}#hint{display:none}}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","postprocessing":"./pp-shim.js","n8ao":"https://cdn.jsdelivr.net/npm/n8ao@2.1.1/dist/N8AO.js"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","postprocessing":"./pp-shim.js","n8ao":"https://cdn.jsdelivr.net/npm/n8ao@2.1.1/dist/N8AO.js","gsap":"https://cdn.jsdelivr.net/npm/gsap@3.15.1/index.js","gsap/":"https://cdn.jsdelivr.net/npm/gsap@3.15.1/"}}
 </script>
 </head>
 <body>
@@ -1694,7 +1694,7 @@ function prefetchLab() {
     fetch(`lab/mesh/${n}.bin`).catch(() => {});
   }
 }
-window.__v = { THREE, scene, camera, clouds: CLOUDS, goStop, gradeLook, looks: () => lookNow, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
+window.__v = { THREE, scene, camera, clouds: CLOUDS, prefetchLab, goStop, gradeLook, looks: () => lookNow, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
   saveFrame, gradeNow, gradeTo, applyGrade, gradeU,
   effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE, life: LIFE, dof: DOF,
   addSmoke, smokeSources, uTime, lay };

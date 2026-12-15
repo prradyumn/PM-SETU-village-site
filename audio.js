@@ -113,7 +113,10 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
     if (old) old.stop(fade);
     if (!name) return null;
     const b = await load(name); if (!b) return null;
-    music = voice(b, { bus: 'music', gain, fadeIn: fade, offset, loop }); music.name = name; music.level = gain; applyDuck(); return music;
+    music = voice(b, { bus: 'music', gain, fadeIn: fade, offset, loop }); music.name = name; music.level = gain; music.t0 = ctx.currentTime; music.off = loop ? null : offset; applyDuck(); return music;
+  }
+  // where the current track is (seconds into the file), for cutting on its beats; null for a loop that started at random
+  function musicPos() { return music && music.off != null && ctx ? { name: music.name, t: ctx.currentTime - music.t0 + music.off } : null;
   }
   // under a voice line or subtitle the music steps back
   function applyDuck(sec = .75) { if (!ctx) return; buses.music.gain.setTargetAtTime(.55 * swellK * (1 - .55 * duckDepth), ctx.currentTime, sec / 3); }
@@ -121,5 +124,5 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
 
   function stopAll(sec = .6) { if (!ctx) return; for (const v of beds.values()) v.stop(sec); beds.clear(); if (music) { music.stop(sec); music = null; } space(0, .3); muffle(20000, .3); swellK = 1; applyDuck(); }
 
-  return { init, load, preload, sfx, sfxEndingIn, playUrl, bed, music: playMusic, duck, space, muffle, swell, render, offline: !!OFF, stopAll, ready: manifest, has: n => !!have?.has(n), get ctx() { return ctx; } };
+  return { init, load, preload, sfx, sfxEndingIn, playUrl, bed, music: playMusic, musicPos, duck, space, muffle, swell, render, offline: !!OFF, stopAll, ready: manifest, has: n => !!have?.has(n), get ctx() { return ctx; } };
 }

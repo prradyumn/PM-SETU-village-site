@@ -990,6 +990,10 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     story: {
       walk: pts => pts.reduce((p, [x, z]) => p.then(() => new Promise(done => { W.auto = { x, z, done }; })), Promise.resolve()),
       card: key => showCard(key),
+      // a cut: the student stands at (x, z) facing (fx, fz), the camera settled behind him (the film cuts here under a still)
+      place: (x, z, fx, fz) => { W.auto = null; W.speed = 0; W.pos.x = x; W.pos.z = z; W.yaw = W.camYaw = Math.atan2(fx - x, fz - z);
+        if (W.ST) { W.ST.rig.position.copy(W.pos); W.ST.rig.rotation.y = W.yaw + W.ST.FACE; }
+        W.arm = armReach(); W.camPos.copy(walkView(new THREE.Vector3())); camera.position.copy(W.camPos); camera.lookAt(W.look); },
       transform: () => new Promise(r => { transform(mode === 'old'); const w = () => (busy ? requestAnimationFrame(w) : r()); requestAnimationFrame(w); }),
       ready: () => W.on && !busy && !fly,
       close: () => close(),

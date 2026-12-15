@@ -108,7 +108,8 @@ export function createPlates(st, base) {
       if (on <= 0) return;
       g.save(); g.globalAlpha = on; g.translate(W / 2, H / 2); g.rotate(-.05); g.scale(1 + t * .015, 1 + t * .015);
       const X = Math.min(W * (port(W, H) ? 1.35 : 1), H * 1.78), Y = Math.min(H, X / 1.78) , sw = W * 1.15, sh = H * 1.25, u = Y / 40; g.fillStyle = '#f4f1ea'; g.fillRect(-sw / 2, -sh / 2, sw, sh);
-      g.fillStyle = '#1f5a3a'; g.fillRect(-sw / 2, -sh / 2, sw, Y * .24 + (H - Y) / 2); text('रोज़गार सूचना', -X * .3, -Y * .33, u * 2.2, '#fff');
+      g.fillStyle = '#1f5a3a'; g.fillRect(-sw / 2, -sh / 2, sw, sh / 2 - Y * .265); text('रोज़गार सूचना', -X * .3, -Y * .32, u * 2.2, '#fff');
+      text('आवेदन की आख़िरी तारीख़: 30 तारीख़', -X * .3, -Y * .2, u * 1.75, '#b3241b', { w: 600 });   // the clock he's up against
       text('भर्ती चालू', -X * .3, -Y * .1, u * 3.6, '#b4430f');
       text('सीएनसी ऑपरेटर  ·  रोबोट टेक्नीशियन', -X * .3, Y * .04, u * 2.3, '#222');
       text('आईटीआई प्रमाण पत्र ज़रूरी', -X * .3, Y * .15, u * 1.8, '#555', { w: 500 });
@@ -210,6 +211,17 @@ export function createPlates(st, base) {
     } },
   });
   Object.assign(PLATES, {
+    // then and now, side by side: the old workshop's print on the left, his face on the CNC's glass on the right; the line
+    // between them sweeps in from the right and settles in the middle
+    thennow: { imgs: ['archive', 'cnc_reflection'], draw(t, W, H, I) {
+      const k = clamp(t / 1.1), e = 1 - Math.pow(1 - k, 3) * Math.cos(k * 4.2) , x = W * lerp(1, .5, e), A = PLATES.archive.photo, u = Math.min(W, H * 1.78) / 100;
+      g.save(); g.beginPath(); g.rect(0, 0, x, H); g.clip(); g.filter = 'sepia(.7) brightness(.95)'; draw(I.archive, cover(I.archive, W, H, { s: A.fill * (1 + t * .01), fx: A.cx, fy: A.cy, ox: -.08 })); g.restore();
+      g.save(); g.beginPath(); g.rect(x, 0, W - x, H); g.clip(); draw(I.cnc_reflection, cover(I.cnc_reflection, W, H, { s: 1.1 + t * .01, fx: .45, ox: .12 })); g.restore();
+      g.save(); g.shadowColor = 'rgba(255,214,160,.9)'; g.shadowBlur = u * 2.4; g.fillStyle = '#ffe2b0'; g.fillRect(x - u * .18, 0, u * .36, H); g.restore();
+      const a = clamp((t - .7) / .5);
+      text('तब', x - u * 3, H * .78, u * 4.2, '#f5f0e6', { a: 'right', alpha: a }); text('THEN', x - u * 3, H * .78 + u * 3.2, u * 1.3, '#f5f0e6', { a: 'right', alpha: a * .8, f: 'Inter,system-ui,sans-serif' });
+      text('अब', x + u * 3, H * .78, u * 4.2, '#f5f0e6', { alpha: a }); text('NOW', x + u * 3, H * .78 + u * 3.2, u * 1.3, '#f5f0e6', { alpha: a * .8, f: 'Inter,system-ui,sans-serif' });
+    } },
     // "learn to run a robot": his eyes behind clear safety goggles, the robot arm working out of focus behind him
     goggles: { imgs: ['goggles'], depth: ['goggles'], draw(t, W, H, I) {
       const r = cover(I.goggles, W, H, { s: 1.07 + t * .012, fx: .6, fy: .42 }); dd(I, 'goggles', r, { x: .009 - t * .003, y: 0, focus: .8 });
@@ -237,7 +249,7 @@ export function createPlates(st, base) {
 
   // a chuck turning about its own centre (the part of the image inside its rim), with a little rotary blur
   function chuck(img, c, t, W, H, S, rps) {
-    const r = cover(img, W, H, { s: (c.s || 1) * (1.04 + t * .012), fx: c.cx, fy: c.cy }); draw(img, r);
+    const r = S.r = cover(img, W, H, { s: (c.s || 1) * (1.04 + t * .012), fx: c.cx, fy: c.cy }); draw(img, r);
     const cx = r.x + c.cx * r.w, cy = r.y + c.cy * r.h, rad = c.r * r.h, a = t * rps * Math.PI * 2 * .25;
     g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.clip();
     for (let i = 0; i < 4; i++) { g.save(); g.globalAlpha = i ? .3 : 1; g.translate(cx, cy); g.rotate(a - i * .045); g.translate(-cx, -cy); draw(img, r); g.restore(); }
@@ -298,21 +310,22 @@ export function createPlates(st, base) {
   }
   const preload = names => names.forEach(n => { (PLATES[n]?.imgs || []).forEach(load); (PLATES[n]?.depth || []).forEach(d => load(d + '_depth')); });
   // where a point of the current plate's image is on screen, in CSS px (the ending's clickable prints); null if not showing
+  function chuckOnScreen(name) { const c = PLATES[name]?.c, p = c && onScreen(name, c.cx, c.cy); if (!p) return null; const r = cur.S.r; return [p[0], p[1], c.r * r.h * innerWidth / cv.width]; }
   function onScreen(name, fx, fy) { if (!cur || cur.name !== name || !cur.S.r) return null; const r = cur.S.r, k = innerWidth / cv.width; return [(r.x + fx * r.w) * k, (r.y + fy * r.h) * k]; }
   const has = async name => { const P = PLATES[name]; return !!P && (await Promise.all(P.imgs.map(load))).every(Boolean); };
 
   // a ledger page that falls onto the frame with the year written on it, and turns away to show the next year
-  async function pageTurn(label, sub, onCovered) {
+  async function pageTurn(label, sub, onCovered, hold = 650) {
     const el = page.firstElementChild; el.style.backgroundImage = `url(${base}../life/tex/ledger_page.webp)`;
     el.innerHTML = `${label}<small>${sub}</small>`; page.style.display = 'block';
     const anim = (from, to, ms, easing) => el.animate([{ transform: `rotateY(${from}deg)` }, { transform: `rotateY(${to}deg)` }], { duration: ms, easing, fill: 'forwards' }).finished;
     await anim(-95, 0, 420, 'cubic-bezier(.2,.7,.3,1)');
-    await onCovered?.(); await new Promise(r => setTimeout(r, 650));
+    await onCovered?.(); await new Promise(r => setTimeout(r, hold));
     await anim(0, -178, 820, 'cubic-bezier(.55,0,.35,1)');
     page.style.display = 'none';
   }
   // the night that passes between days in the time-lapse (0 day, 1 deep dusk)
   const setVeil = k => { veil.style.opacity = k; };
   function clear() { cur = null; cv.style.transition = 'none'; cv.style.opacity = 0; page.style.display = 'none'; page.firstElementChild.getAnimations().forEach(a => a.cancel()); veil.style.opacity = 0; }
-  return { show, hide, preload, has, pageTurn, setVeil, clear, onScreen, get current() { return cur?.name || null; }, PLATES };
+  return { show, hide, preload, has, pageTurn, setVeil, clear, onScreen, chuckOnScreen, get current() { return cur?.name || null; }, PLATES };
 }

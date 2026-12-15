@@ -822,3 +822,9 @@ Depth maps (assets/story/plates/*_depth.webp, used by platedepth.js for the 2.5D
 Depth Anything V2 Small (Apache-2.0; Yang et al., TikTok/HKU) run through transformers.js (Apache-2.0, Hugging Face);
 neither is shipped to the browser.
 The 9:16 social cut is recorded by tools/social-cut.mjs (playwright-core, Apache-2.0; FFmpeg as an external program).
+Motion graphics (motion.js): GSAP 3.15.1 with its SplitText, DrawSVGPlugin, MorphSVGPlugin and CustomEase plugins
+(GreenSock; free for all uses under the GSAP "Standard" no-charge licence, https://gsap.com/standard-license), loaded
+from cdn.jsdelivr.net through the import map. The handwritten words use the Kalam typeface (Indian Type Foundry, SIL Open
+Font License 1.1) from Google Fonts. assets/story/beats.json (the score's beat grid, for cutting on the beat) is computed
+offline by tools/beats.mjs (spectral flux and autocorrelation in plain Node, FFmpeg as an external decoder); nothing
+from it is shipped but the JSON.
