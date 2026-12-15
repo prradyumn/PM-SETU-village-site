@@ -117,6 +117,8 @@ export async function installLife(v) {
   const env = v.effects.environment;
   function settle(mat) {
     if (!mat || mat.userData.settled) return mat; mat.userData.settled = true;
+    // the glTF textures arrive with anisotropy 1: walls and floors seen at a glancing angle smear and band between mip levels as the camera moves
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (mat[k] && mat[k].anisotropy < 8) { mat[k].anisotropy = Math.min(8, maxAniso); mat[k].needsUpdate = true; }
     if (env && 'envMap' in mat) { mat.envMap = env; mat.envMapIntensity = .55; }
     const aoAttr = mat.defines && 'LIFE_AO' in mat.defines;   // merged props: AO in its own attribute (the vertex colour also carries the base colour)
     mat.customProgramCacheKey = () => aoAttr ? 'life-ao' : 'life';
@@ -266,9 +268,12 @@ export async function installLife(v) {
   // materials that differ only in colour and roughness share one draw: same textures, alpha mode, sides, metal or not.
   // Signboards (decal_*) and anything transparent or emissive keep their own material ('own:').
   const texId = t => t ? [t.source?.uuid || t.uuid, t.repeat.x, t.repeat.y, t.offset.x, t.offset.y, t.rotation, t.channel].join(',') : '-';   // same image at another tiling is another texture
+  // paint and panels laid flush on another surface (signboards, rust patches, a cooler's pad, geru on limewash, a mirror,
+  // a solar cell face): drawn with a small depth bias so they win the depth test instead of flickering against it
+  const OVERLAY = /^(decal_|rust|cooler_pad|geru|mirror|solar)/;
   function mergeKey(m) {
     if (/^decal_/.test(m.name) || m.transparent || (m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0)) return 'own:' + m.uuid;
-    return [texId(m.map), texId(m.normalMap), texId(m.roughnessMap), texId(m.metalnessMap), texId(m.aoMap), m.alphaTest > 0 ? 'mask' : 'opaque', m.side, (m.metalness ?? 0) > .5 ? 'metal' : 'dielectric'].join('|');
+    return [texId(m.map), texId(m.normalMap), texId(m.roughnessMap), texId(m.metalnessMap), texId(m.aoMap), m.alphaTest > 0 ? 'mask' : 'opaque', m.side, (m.metalness ?? 0) > .5 ? 'metal' : 'dielectric', OVERLAY.test(m.name) ? 'overlay' : 'base'].join('|');
   }
   const byMat = new Map(), dynamic = [], placed = [];
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
@@ -313,6 +318,7 @@ export async function installLife(v) {
       mat.color.set(0xffffff); mat.roughness = mats.reduce((a, m) => a + (m.roughness ?? 1), 0) / mats.length;
       mat.name = 'life:' + key;
     }
+    if (key.endsWith('|overlay') || OVERLAY.test(mats[0].name)) Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     mat.vertexColors = true; mat.defines = { ...(mat.defines || {}), LIFE_AO: '' }; mat.userData.settled = false; mat.needsUpdate = true; settle(mat);
     const mesh = new THREE.Mesh(merged, mat); mesh.castShadow = true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; out.push(mesh);
   } return out; }

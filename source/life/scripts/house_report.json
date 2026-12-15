@@ -1,13 +1,13 @@
 {
- "house_shared": 11043,
- "stage_0": 10626,
- "stage_1": 12890,
- "stage_3": 8890,
- "stage_5": 12394,
+ "house_shared": 10889,
+ "stage_0": 10566,
+ "stage_1": 12830,
+ "stage_3": 8818,
+ "stage_5": 12280,
  "per_stage_total": {
-  "stage_0": 21669,
-  "stage_1": 23933,
-  "stage_3": 19933,
-  "stage_5": 23437
+  "stage_0": 21455,
+  "stage_1": 23719,
+  "stage_3": 19707,
+  "stage_5": 23169
  }
 }

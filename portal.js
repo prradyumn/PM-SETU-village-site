@@ -25,7 +25,7 @@ export function makeGlassPortal(THREE, { envMap = null, w = 2.5, h = 3.6 } = {})
     color: new THREE.Color(.93, .97, 1), transmission: 1, roughness: .2, thickness: .4, ior: 1.33, metalness: 0,
     attenuationColor: new THREE.Color(.78, .9, 1), attenuationDistance: 1.6, specularIntensity: 1,
     clearcoat: 1, clearcoatRoughness: .04, normalMap: ripple, normalScale: new THREE.Vector2(.28, .28),
-    envMap, envMapIntensity: 1.3, side: THREE.DoubleSide, iridescence: .35, iridescenceIOR: 1.25,
+    envMap, envMapIntensity: 1.3, side: THREE.FrontSide, iridescence: .35, iridescenceIOR: 1.25,
   });
   glass.onBeforeCompile = sh => {       // two ripple layers drifting against each other, and a soft cool glow inside the pane
     sh.uniforms.uT = uT; sh.uniforms.uNear = uNear;
@@ -46,10 +46,14 @@ export function makeGlassPortal(THREE, { envMap = null, w = 2.5, h = 3.6 } = {})
   const farGlass = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(.82, .9, 1), transparent: true, opacity: .42, depthWrite: false, roughness: .2, metalness: 0,
     clearcoat: 1, clearcoatRoughness: .04, normalMap: ripple, normalScale: new THREE.Vector2(.28, .28),
-    envMap, envMapIntensity: 1.3, side: THREE.DoubleSide, iridescence: .35, iridescenceIOR: 1.25,
+    envMap, envMapIntensity: 1.3, side: THREE.FrontSide, iridescence: .35, iridescenceIOR: 1.25,
   });
   farGlass.onBeforeCompile = glass.onBeforeCompile; farGlass.customProgramCacheKey = () => 'iti-portal-glass-far';
+  // two one-sided panes back to back, not one DoubleSide pane: for a DoubleSide transmissive material three.js draws the back
+  // faces into the transmission target while that same target is bound as their input (no MSAA here), a GL feedback loop
+  // that is undefined on the GPU and can flicker
   const disc = new THREE.Mesh(new THREE.CircleGeometry(.5, 96), glass); disc.scale.set(w, h, 1); g.add(disc);
+  const back = new THREE.Mesh(disc.geometry, glass); back.rotation.y = Math.PI; disc.add(back);
   // the rim: a thin bevel of brighter glass that catches the light, like the edge of a pane of crystal
   const rimM = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(.96, .99, 1), roughness: .08, metalness: 0, clearcoat: 1,
     emissive: new THREE.Color(.62, .82, 1), emissiveIntensity: .35, envMap, envMapIntensity: 1.6 });
@@ -66,7 +70,7 @@ export function makeGlassPortal(THREE, { envMap = null, w = 2.5, h = 3.6 } = {})
     hit: disc, pool,
     // close: real refracting glass; far: the cheap pane (with a little hysteresis so it doesn't flicker at the boundary)
     lod(cam) { const d = cam.distanceTo(g.getWorldPosition(_w));
-      if (disc.material === glass && d > 32) disc.material = farGlass; else if (disc.material === farGlass && d < 27) disc.material = glass; },
+      if (disc.material === glass && d > 32) disc.material = back.material = farGlass; else if (disc.material === farGlass && d < 27) disc.material = back.material = glass; },
     // compile both looks up front, so the swap never stalls a frame
     warm(renderer, camera, scene) { const m = new THREE.Mesh(disc.geometry);
       return Promise.all([glass, farGlass].map(mat => { m.material = mat; return renderer.compileAsync(m, camera, scene); })); },

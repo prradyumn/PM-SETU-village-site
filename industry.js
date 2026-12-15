@@ -121,7 +121,8 @@ export function installWorks(T,scene,blocks,tex,uniform=t=>({value:t})){
 
  for(let j=0;j<18;j++)box(129,5,-21+j*.25,.11,2.2,.1,iron);
  for(let h of [4.18,5.92])box(129,h,-18.85,.16,.14,4.5,iron);
- for(const [x,z,col] of [[134,-28,rust],[134,-31,0x305977],[140,-17,0x9c4129],[137,30,0xc18d47],[137,33,0x3e6666],[134,56,0x385b6b],[134,59,rust]]){
+ // containers in side-by-side pairs (they were 3 m apart along their own 11.8 m length, so each pair shared one volume and z-fought)
+ for(const [x,z,col] of [[134,-29.5,rust],[131.4,-29.5,0x305977],[140,-17,0x9c4129],[134,31.5,0xc18d47],[131.4,31.5,0x3e6666],[134,57.5,0x385b6b],[131.4,57.5,rust]]){
    box(x,5.22,z,2.43,2.6,11.8,col,1);
    for(const s of [-1,1]){
      box(x+s*1.22,4.04,z,.09,.22,11.86,iron);
@@ -131,7 +132,7 @@ export function installWorks(T,scene,blocks,tex,uniform=t=>({value:t})){
  }
  // Red oxide and lime bands follow the surveyed stack taper and smoke nozzle.
  for(let k=0;k<6;k++){
-   const h=20+k*2.8, radius=y=>2.24-.7*(y-2.36)/34.5;
+   const h=20+k*2.8, radius=y=>2.24-.7*(y-2.36)/34.5+.015;   // 1.5 cm proud of the stack block they paint, so they win the depth test
    const ring=new T.CylinderGeometry(radius(h+2.8),radius(h),2.8,20,1,true),off=P.length/3;
    const col=new T.Color(k%2?rust:bone);
    for(let i=0;i<ring.attributes.position.count;i++){

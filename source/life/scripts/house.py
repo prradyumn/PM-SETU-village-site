@@ -56,7 +56,7 @@ def wall_x(x0, x1, y, z0, z1, t, m, openings=(), name='wall'):
             P.append(box((b - a, abs(t), z1 - z0), loc=((a + b) / 2, yc, (z0 + z1) / 2), m=m, bev=0.0))
         else:
             o = hole[0]
-            if o[2] > z0 + 0.01:
+            if o[2] > z0 + 0.03:     # a sliver under a door would sit flush with the floor top and z-fight
                 P.append(box((b - a, abs(t), o[2] - z0), loc=((a + b) / 2, yc, (z0 + o[2]) / 2), m=m, bev=0.0))
             if o[3] < z1 - 0.01:
                 P.append(box((b - a, abs(t), z1 - o[3]), loc=((a + b) / 2, yc, (o[3] + z1) / 2), m=m, bev=0.0))
@@ -123,7 +123,7 @@ def window_grille(shutter=35):
     P = []
     xa, xb = WIN; za, zb = WZ
     yf = Y1 - 0.03
-    P.append(box((xb - xa + 0.1, 0.1, 0.06), loc=((xa + xb) / 2, Y1 - 0.05, zb + 0.03), m=HM('h_door'), bev=0.008))
+    P.append(box((xb - xa + 0.1, 0.1, 0.06), loc=((xa + xb) / 2, Y1 - 0.06, zb + 0.027), m=HM('h_door'), bev=0.008))   # 1 cm behind the wall face, 3 mm under the head: no shared faces
     P.append(box((xb - xa + 0.1, 0.12, 0.05), loc=((xa + xb) / 2, Y1 - 0.04, za - 0.02), m=HM('h_concrete'), bev=0.008))
     for k in range(7):
         x = xa + 0.06 + k * (xb - xa - 0.12) / 6
@@ -164,11 +164,12 @@ def walls_old():
     m = HM('h_brick')
     P += wall_x(X0, X1, Y1, PL - 0.02, zf, T, m, openings=[(DOOR[0], DOOR[1], PL, DZ), (WIN[0], WIN[1], WZ[0], WZ[1])])
     P += wall_x(X0, X1, Y0 + T, PL - 0.02, roof(Y0) - 0.02, T, m, openings=[(-34.0, -33.4, PL + 1.9, PL + 2.25)])
-    P += wall_y(Y0, Y1, X0, PL - 0.02, 0, T, m, top_fn=lambda y: roof(y) - 0.02)
-    P += wall_y(Y0, Y1, X1 - T, PL - 0.02, 0, T, m, top_fn=lambda y: roof(y) - 0.02)
+    # side walls butt between the front and back walls: boxes that overlap at a corner share face planes there and z-fight
+    P += wall_y(Y0 + T, Y1 - T, X0, PL - 0.02, 0, T, m, top_fn=lambda y: roof(y) - 0.02)
+    P += wall_y(Y0 + T, Y1 - T, X1 - T, PL - 0.02, 0, T, m, top_fn=lambda y: roof(y) - 0.02)
     # concrete lintels over openings
     P.append(box((DOOR[1] - DOOR[0] + 0.4, T + 0.01, 0.12), loc=(sum(DOOR) / 2, Y1 - T / 2, DZ + 0.06 + 0.04), m=HM('h_concrete'), bev=0.008))
-    P.append(box((WIN[1] - WIN[0] + 0.4, T + 0.01, 0.12), loc=(sum(WIN) / 2, Y1 - T / 2, WZ[1] + 0.06), m=HM('h_concrete'), bev=0.008))
+    P.append(box((WIN[1] - WIN[0] + 0.4, T + 0.01, 0.12), loc=(sum(WIN) / 2, Y1 - T / 2, WZ[1] + 0.055), m=HM('h_concrete'), bev=0.008))   # 5 mm below the opening head so its underside wins
     # dark void behind openings so the interior reads as unlit depth
     return P, roof
 
@@ -271,8 +272,8 @@ def walls_new(stage):
     m = HM('h_brick')
     P += wall_x(X0, X1, Y1, PL - 0.02, zt, T - 0.02, m, openings=[(DOOR[0], DOOR[1], PL, DZ), (WIN[0], WIN[1], WZ[0], WZ[1])])
     P += wall_x(X0, X1, Y0 + T, PL - 0.02, zt, T, m, openings=[(-34.0, -33.4, PL + 1.9, PL + 2.25)])
-    P += wall_y(Y0, Y1, X0, PL - 0.02, zt, T, m)
-    P += wall_y(Y0, Y1, X1 - T, PL - 0.02, zt, T, m)
+    P += wall_y(Y0 + T, Y1 - (T - 0.02), X0, PL - 0.02, zt, T, m)        # butt joints, as in walls_old
+    P += wall_y(Y0 + T, Y1 - (T - 0.02), X1 - T, PL - 0.02, zt, T, m)
     # plaster skin on the front face (20 mm), painted lime-green; dark band (dado) up to 0.9 m
     gp, band = HM('h_plaster_green'), HM('h_plaster_band')
     P += wall_x(X0 - 0.02, X1 + 0.02, Y1 + 0.02, PL + 0.9, zt, 0.025, gp, openings=[(DOOR[0], DOOR[1], PL, DZ), (WIN[0], WIN[1], WZ[0], WZ[1])])
@@ -285,13 +286,13 @@ def walls_new(stage):
     P.append(sl)
     for x in (X0 + 0.12, -33.6, X1 - 0.12):
         P.append(box((0.23, 0.23, zt - PL), loc=(x, YV + 0.2, (PL + zt) / 2), m=HM('h_plaster_grey'), bev=0.01))
-    P.append(box((X1 - X0, 0.23, 0.3), loc=((X0 + X1) / 2, YV + 0.2, zt - 0.15), m=HM('h_plaster_grey'), bev=0.01))
+    P.append(box((X1 - X0, 0.21, 0.3), loc=((X0 + X1) / 2, YV + 0.2, zt - 0.15), m=HM('h_plaster_grey'), bev=0.01))   # inside the columns' faces
     # parapet (brick, plastered grey on the front) with stained top
     zp = zt + 0.13
     P += wall_x(X0 - 0.15, X1 + 0.15, YV - 0.05, zp, zp + 0.6, 0.12, HM('h_plaster_grey'))
     P += wall_x(X0 - 0.15, X1 + 0.15, Y0 - 0.15 + 0.12, zp, zp + 0.6, 0.12, m)
-    P += wall_y(Y0 - 0.15, YV - 0.05, X0 - 0.15, zp, zp + 0.6, 0.12, m)
-    P += wall_y(Y0 - 0.15, YV - 0.05, X1 + 0.15 - 0.12, zp, zp + 0.6, 0.12, m)
+    P += wall_y(Y0 - 0.03, YV - 0.17, X0 - 0.15, zp, zp + 0.6, 0.12, m)      # butt joints between the front and back runs
+    P += wall_y(Y0 - 0.03, YV - 0.17, X1 + 0.15 - 0.12, zp, zp + 0.6, 0.12, m)
     # water stains below the slab edge (dark streaks)
     for x in (-35.4, -33.0, -31.8):
         P.append(quad(0.25, 0.5, loc=(x, YV - 0.11, zp + 0.1), rot=(90, 0, 0), m=HM('h_soot_wall'), uv01=False))
@@ -348,17 +349,17 @@ def first_floor(zp0):
     # external stair along the west side, up to the roof
     steps = 20
     rise = (zs - G) / steps
-    for k in range(steps):
+    for k in range(steps - 1):     # the top step lies inside the landing slab: skip it (flush tops z-fight)
         y = -18.95 - k * 0.235
         z = G + rise * (k + 1)
         P.append(box((0.9, 0.26, rise + 0.02 if k == 0 else 0.15), loc=(X0 - 0.47, y, z - (rise / 2 + 0.01 if k == 0 else 0.075)), m=HM('h_concrete'), bev=0.008))
     # stair stringer (sloped slab under the steps)
     y_a, y_b = -18.95, -18.95 - (steps - 1) * 0.235
-    st = poly_extrude([(y_a + 0.12, G), (y_b - 0.12, zs - 0.15), (y_b - 0.12, zs - 0.0), (y_a + 0.12, G + rise)], 0.9, m=HM('h_concrete'))
-    st.data.transform(Matrix.Translation((X0 - 0.92, 0, 0)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
+    st = poly_extrude([(y_a + 0.12, G), (y_b - 0.12, zs - 0.15), (y_b - 0.12, zs - 0.0), (y_a + 0.12, G + rise)], 0.88, m=HM('h_concrete'))
+    st.data.transform(Matrix.Translation((X0 - 0.91, 0, 0)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))))   # 1 cm inside the steps' sides
     st.data.transform(Matrix.Translation((0, 0, -0.18)))
     P.append(st)
-    P.append(box((0.9, 0.9, 0.15), loc=(X0 - 0.47, Y0 + 0.5, zs - 0.075), m=HM('h_concrete'), bev=0.008))
+    P.append(box((0.9, 0.9, 0.15), loc=(X0 - 0.47, Y0 + 0.5, zs - 0.078), m=HM('h_concrete'), bev=0.008))   # 3 mm under the roof slab top
     # bamboo ladder leaning on the front
     lb, lt = Vector((-31.6, YV - 1.1, G)), Vector((-31.6, YV - 0.12, zs + 0.7))
     for sx in (-0.22, 0.22):
@@ -381,7 +382,8 @@ def boundary_wall():
         if a[1] == b[1]:
             P.append(box((b[0] - a[0], T, 1.15), loc=((a[0] + b[0]) / 2, a[1] - T / 2 * (1 if a[1] > -16 else -1), G - 0.1 + 0.575), m=m, bev=0.006))
         else:
-            P.append(box((T, b[1] - a[1], 1.15), loc=(a[0] + (T / 2 if a[0] < -30 else -T / 2), (a[1] + b[1]) / 2, G - 0.1 + 0.575), m=m, bev=0.006))
+            b1 = b[1] - T   # butt into the street run (it fills y -14.23..-14): overlapping corner faces z-fight
+            P.append(box((T, b1 - a[1], 1.15), loc=(a[0] + (T / 2 if a[0] < -30 else -T / 2), (a[1] + b1) / 2, G - 0.1 + 0.575), m=m, bev=0.006))
     # gate pillars
     for x in (-33.15 - 0.17, -31.85 + 0.17):
         P.append(box((0.36, 0.36, 1.45), loc=(x, -14.0 - 0.15, G - 0.1 + 0.725), m=m, bev=0.012))

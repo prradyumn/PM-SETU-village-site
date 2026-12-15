@@ -103,7 +103,7 @@ def solar_panel_small():
     pnl = box((W, D, 0.035), m=M('alu'), bev=0.004)
     pnl.data.transform(Matrix.Translation(c) @ R)
     P.append(pnl)
-    face = quad(W - 0.04, D - 0.04, loc=(0, 0, 0.0185), rot=(0, 0, 0), m=M('solar'), uv01=True)
+    face = quad(W - 0.04, D - 0.04, loc=(0, 0, 0.022), rot=(0, 0, 0), m=M('solar'), uv01=True)
     face.data.transform(Matrix.Translation(c) @ R @ Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix())
     # rotate uv so v runs along the long side
     uvl = face.data.uv_layers.active.data
