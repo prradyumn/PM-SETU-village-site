@@ -5,8 +5,10 @@
 // Film grammar: sound first and ahead of every picture cut (J-cuts), hard cuts rather than fades, an eye-level operator
 // with a little handheld drift, long lenses down the street, focus pulls. Close-up inserts (the kettle, the hand pump)
 // are pre-rendered in Blender Cycles and played as video (assets/story/inserts); everything else is the live world.
+// Ravi's face appears only in 2D plates (plates.js): in a mirror, the river, a phone screen, machine glass, photographs.
 // Sound: assets/story/audio (public domain / CC0, see sources.json). Missing recordings or inserts are simply skipped.
 import { createAudio } from './audio.js';
+import { createPlates } from './plates.js';
 
 const LINES = {
   hook:    { hi: 'यह पुल अभी अधूरा है। कभी-कभी लगता है, मैं भी।', en: "This bridge isn't finished yet. Some days, neither am I." },
@@ -75,6 +77,7 @@ export function installStory(v) {
     <div class="st-end"><h2>हुनर और रोज़गार के बीच एक पुल</h2><p>PM-SETU · a bridge between skills and work</p>
       <div><button class="p" data-a="explore" type="button">Explore yourself</button><button data-a="home" type="button">Ravi's home, year by year</button><button data-a="again" type="button">Watch again</button></div></div>`;
   document.body.appendChild(st);
+  const PL = createPlates(st, base);
   const $ = s => st.querySelector(s), fadeEl = $('.st-fade'), sub = $('.st-sub'), cap = $('.st-cap'), end = $('.st-end'), ins = $('.st-ins');
 
   // ---------------------------------------------------------------- voice-over (optional recordings) and inserts (optional video)
@@ -237,6 +240,8 @@ export function installStory(v) {
     await manifest; A.init();
     A.preload(['amb_birds', 'amb_wind', 'amb_river', 'sfx_rooster', 'sfx_temple_bell', 'sfx_kettle', 'sfx_handpump', 'music_morning', 'sfx_shutter', 'sfx_bicycle_bell', 'sfx_radio']);
     haveVO.forEach(k => voClip(k));
+    PL.preload(['hook', 'mirror', 'phone', 'form', 'archive', 'chuck_old', 'chuck_cnc', 'cnc', 'river', 'hearth', 'idcard', 'bikephoto', 'photowall']);
+    A.preload(['sfx_stamp', 'sfx_iti_bell', 'sfx_phone', 'sfx_page', 'sfx_coins', 'sfx_construction', 'sfx_motorbike']);
     // the village's own synthesised ambience steps aside for the film's recordings
     if (v.aaa) { ambWasOn = true; try { v.aaa.set('ambience', false); } catch (e) { ambWasOn = null; } }
     // the lab announces its exit through v.onLabExit (the player's own hook stays chained)
@@ -300,12 +305,15 @@ export function installStory(v) {
     // 8 · the hook, from the reeds on the bank at eye level
     A.bed({ amb_river: .45, amb_wind: .2 }, .7); await wait(id, 400);
     shot({ look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], p2: [27.4, 34.4, 1.6], fov: 34, hand: .55, dur: 14 });
-    await wait(id, 1300); await say(id, 'hook'); await wait(id, 600);
+    await wait(id, 1300);
+    { const rv = await PL.show('hook', { fade: 700 }); await say(id, 'hook'); await wait(id, 600); if (rv) { PL.hide(700); await wait(id, 800); } }
     // 9 · Ravi walks up the main street towards a long lens; the street is open for the day
     A.bed({ amb_birds: .32, amb_wind: .12 }, .6); A.sfx('sfx_motorbike', { gain: .2, pan: .6, at: 2.5 }); await wait(id, 500);
     v.goStop('street', true); P.start(STREET[0], { story: true }); P.face(-10.6, -20); P.holdCam = true;
-    shot({ look: 'day', p: [-10.9, -21.5, 1.6], t: [-10.6, -42, 1.35], fov: 21, hand: .45, dur: 16, focus: P.focus, ap: .45 });
-    await Promise.all([say(id, 'ravi'), walkTo(id, P, STREET[1], 15000)]);
+    // his face in the chai stall's mirror while he says who he is; then from behind as he walks on up the street
+    shot({ look: 'day', p: [-10.4, -52, 1.65], t: [-10.6, -30, 1.4], p2: [-10.45, -49.5, 1.65], fov: 30, hand: .5, dur: 16, focus: P.focus, ap: .45 });
+    { const walking = walkTo(id, P, STREET[1], 15000), mirrored = await PL.show('mirror');
+      await say(id, 'ravi'); if (mirrored) PL.hide(0); await walking; }
     // 10 · at the kirana: the shop's credit book for the family, and what the month looks like
     { P.face(-14.2, -32.6); A.sfx('sfx_page', { gain: .5 });
       shot({ look: 'day', p: [-9.0, -29.6, 1.5], t: [-14.0, -32.8, 1.3], fov: 30, hand: .5, dur: 10, focus: [-14.0, -32.6, 1.3], ap: .55 });
@@ -316,13 +324,15 @@ export function installStory(v) {
     v.goStop('ghat', true); P.start({ xb: 18.3, yb: .6 }, { story: true }); P.face(120, -27); P.holdCam = true; P.backlit(true);
     shot({ look: 'ghat', p: [15.4, .9, 1.65], t: [120, -27, 14.4], p2: [15.8, .75, 1.6], fov: 46, hand: .3, dur: 14, focus: P.focus, ap: .5 });
     await wait(id, 900); await say(id, 'factory');
+    // 11b · his phone: the job post, then the screen times out and the dark glass shows his face
+    if (await PL.show('phone', { fade: 250 })) { A.sfx('sfx_phone', { gain: .5, at: .25 }); await wait(id, 5200); PL.hide(300); await wait(id, 300); }
     // 12 · the poster on the street wall
     P.stop(); A.bed({ amb_birds: .3, amb_wind: .1 }, .5); await wait(id, 300);
     { v.goStop('street', true); const ps = await makePoster(); scene.add(ps.mesh);
       shot({ look: 'day', p: [ps.wx - 3.6, ps.y - 1.6, 1.75 + ps.gz - v.groundAt(ps.wx - 3.6, ps.y - 1.6)], t: [ps.wx, ps.y, 2.0 + ps.gz - v.groundAt(ps.wx, ps.y)], p2: [ps.wx - 2.4, ps.y - 1.0, 1.85 + ps.gz - v.groundAt(ps.wx - 2.4, ps.y - 1.0)], fov: 34, hand: .4, dur: 8, focus: ps.mesh, ap: .9 });
       await wait(id, 900); await say(id, 'news'); await wait(id, 700); }
     // 13 · across the fields towards the campus
-    A.bed({ amb_birds: .45, amb_wind: .3 }, .8); A.sfx('sfx_tractor', { gain: .14, pan: -.6, at: 1 }); await wait(id, 400);
+    A.bed({ amb_birds: .45, amb_wind: .3 }, .8); A.sfx('sfx_tractor', { gain: .14, pan: -.6, at: 1 }); A.sfx('sfx_temple_bell', { gain: .22, pan: .4, at: 4.6 }); await wait(id, 400);
     shot({ look: 'day', stop: 'fields', p: [-112, -66, 1.7], t: [-170, -100, 1.2], p2: [-118, -69, 1.7], fov: 40, hand: .55, dur: 9 });
     await wait(id, 6500);
     // 14 · the portal at the ITI's main door: he walks in
@@ -330,17 +340,30 @@ export function installStory(v) {
     A.music(null, { fade: 3 }); A.bed({ amb_wind: .2, amb_birds: .25 }, .8); await wait(id, 300);
     v.goStop('iti', true); P.start({ xb: -71.8, yb: -2.6 }, { story: true }); followStudent();
     say(id, 'went').catch(() => {}); P.walk([[-71.8, -9], [-71.8, -15]]);
+    // 14b · while the lab loads: the admission form (his photo drops in, the stamp), then the old workshop's photograph on the
+    // corridor wall, pushed into until it is the workshop itself, with the belt hum arriving under the photograph (a J-cut)
+    const labReady = () => window.__lab && window.__lab !== oldLab && window.__lab.story?.ready();
+    let covered = false;
+    await wait(id, 2600); A.sfx('sfx_iti_bell', { gain: .4, pan: -.2 });
+    if (await PL.show('form', { fade: 450, state: { onStamp: () => A.sfx('sfx_stamp', { gain: .8 }) } })) { covered = true; await wait(id, 3300); }
+    if (await PL.show('archive', { fade: covered ? 0 : 450 })) { covered = true; A.bed({ amb_workshop: .08 }, 2.5); const t0 = performance.now(); await until(id, labReady, 90000); await wait(id, Math.max(0, 4300 - (performance.now() - t0))); }
     // 15 · the old workshop (a fresh lab: an earlier visit leaves its closed one behind on window.__lab)
-    await until(id, () => window.__lab && window.__lab !== oldLab && window.__lab.story?.ready(), 90000); const Lb = curLab = window.__lab.story, labWalk = (pts, ms = 12000) => race(id, Promise.race([Lb.walk(pts), new Promise(r => setTimeout(r, ms))]));
+    await until(id, labReady, 90000);
+    if (covered) PL.hide(1300); const Lb = curLab = window.__lab.story, labWalk = (pts, ms = 12000) => race(id, Promise.race([Lb.walk(pts), new Promise(r => setTimeout(r, ms))]));
     A.bed({ amb_workshop: .12 }, 1.5);
     await wait(id, 1800); await labWalk([[-1.6, 2.4]]); await wait(id, 500);
-    Lb.card('lathe'); await say(id, 'father'); await wait(id, 1200); Lb.card(null);
+    Lb.card('lathe'); await say(id, 'father'); await wait(id, 700); Lb.card(null);
+    // the match cut, first half: the old lathe's chuck turning (the second half opens the new lab)
+    const spun = await PL.show('chuck_old', { fade: 200 }); if (spun) { await wait(id, 2300); PL.hide(0); }
     // 16 · the transformation
     A.music('music_hope', { gain: .7, fade: 2 });
     await wait(id, 600); await race(id, Lb.transform()); await wait(id, 900);
     A.bed({ amb_workshop: .32 }, 2);
     // 17 · the new lab
-    Lb.card('cnc'); await say(id, 'cnc'); Lb.card(null);
+    // the match cut, second half: the CNC's chuck at the same size, place and speed; then his face on the machine's glass
+    if (spun && await PL.show('chuck_cnc', { at: 2.3 })) await wait(id, 1700);
+    { const glass = await PL.show('cnc'); await say(id, 'cnc'); if (glass || spun) { PL.hide(250); await wait(id, 250); } }
+    Lb.card('cnc'); await wait(id, 2200); Lb.card(null);
     await labWalk([[-1.0, 0.0], [-0.6, -1.05]]); Lb.card('robot'); await say(id, 'robot'); Lb.card(null);
     await labWalk([[-0.4, 1.8], [0.9, 1.8]]); Lb.card('ev'); await say(id, 'ev'); Lb.card(null);
     // out through the door: the exit fires a metre short of the last point, so wait for the exit, not the walk
@@ -350,8 +373,10 @@ export function installStory(v) {
     if (window.__v.play?.active) window.__v.play.stop();
     A.bed({ amb_river: .4, amb_wind: .18 }, 1);
     shot({ look: 'bridge', stop: 'piers', p: [22, 26, 2.6], t: [64, 60, 4.6], p2: [8, 6, 24.5], fov: 42, hand: .15, dur: 22 });   // a crane up from the bank as the deck goes out
-    buildBridge(12); await wait(id, 1000); await fade(id, 0, 1400);
+    buildBridge(14.2); await wait(id, 1000); await fade(id, 0, 1400);   // the last span lands on the line's final word
     await wait(id, 9000); await say(id, 'setu');
+    // his reflection in the river under the finished bridge, in the ITI's blue now
+    if (await PL.show('river', { fade: 600 })) { A.bed({ amb_river: .55 }, 1); await wait(id, 4800); PL.hide(700); await wait(id, 700); }
 
     // ============ EPILOGUE: five years at Ravi's home
     if (E?.available) {
@@ -359,17 +384,31 @@ export function installStory(v) {
       const s = E.SHOTS;
       // today, once more: then each year cuts in across time with the ledger beside the house
       shot({ look: 'dawn', stop: 'street', p: [s.lane.p[0], s.lane.p[1], 1.55], t: [s.lane.t[0], s.lane.t[1], 1.7], p2: [s.lane.p[0] - .4, s.lane.p[1] - .5, 1.55], fov: 38, hand: .4, dur: 30 });
-      E.setStage(0); await wait(id, 1500);
-      A.sfx('sfx_page', { gain: .5 }); await E.jump(1, { side: true }); A.sfx('sfx_coins', { gain: .3, at: .4 });
-      await say(id, 'year1'); await wait(id, 1500);
-      A.sfx('sfx_page', { gain: .5 }); await E.jump(3, { side: true });
-      shot({ look: 'dawn', p: [s.wide.p[0], s.wide.p[1], 3.2], t: [s.wide.t[0], s.wide.t[1], 2.8], p2: [s.wide.p[0] + .6, s.wide.p[1] - .6, 3.4], fov: 44, hand: .3, dur: 14 });
+      E.setStage(0); await wait(id, 1800);
+      // year 1: a ledger page turns; Ma's chulha smokes until the frame is grey and clears on the new gas stove; his card on its nail
+      A.sfx('sfx_page', { gain: .5 }); await race(id, PL.pageTurn('1 साल बाद', 'Year 1', () => E.jump(1, { side: true, dipMs: 0 })));
+      A.sfx('sfx_coins', { gain: .3, at: .4 }); await wait(id, 2200);
+      { let up = await PL.show('hearth', { fade: 300, state: { swap: 4.4 } });
+        await wait(id, 500); await say(id, 'year1'); await wait(id, 400);
+        if (await PL.show('idcard')) { up = true; await wait(id, 2600); }
+        if (up) { PL.hide(300); await wait(id, 300); } }
+      // year 3: the page turns on the wide view; then the photo with the new motorbike, framed on the wall
+      A.sfx('sfx_page', { gain: .5 });
+      await race(id, PL.pageTurn('3 साल बाद', 'Year 3', async () => { await E.jump(3, { side: true, dipMs: 0 });
+        shot({ look: 'dawn', p: [s.wide.p[0], s.wide.p[1], 3.2], t: [s.wide.t[0], s.wide.t[1], 2.8], p2: [s.wide.p[0] + .6, s.wide.p[1] - .6, 3.4], fov: 44, hand: .3, dur: 14 }); }));
       A.sfx('sfx_motorbike', { gain: .16, pan: -.3, at: .5 });
-      await say(id, 'year3'); await wait(id, 1500);
-      A.sfx('sfx_page', { gain: .5 }); await E.jump(5, { side: true });
-      shot({ look: 'dawn', p: [s.roof.p[0], s.roof.p[1], 6.5], t: [s.roof.t[0], s.roof.t[1], 4.2], p2: [s.roof.p[0] - 1.2, s.roof.p[1] - 1.4, 6.9], fov: 46, hand: .25, dur: 14 });
-      A.sfx('sfx_construction', { gain: .14, pan: .2, at: 1.2 });
-      await say(id, 'year5'); await wait(id, 2600); E.showLedger(null);
+      await say(id, 'year3'); await wait(id, 700);
+      if (await PL.show('bikephoto', { fade: 300 })) { await wait(id, 3000); PL.hide(400); await wait(id, 400); }
+      // year 5: a time-lapse from the roof, locked off: three days pass in four seconds, the clouds race, the room goes up
+      { let swapped = false; A.sfx('sfx_construction', { gain: .2, pan: .2, at: .3 });
+        shot({ look: 'dawn', p: [s.roof.p[0] - .6, s.roof.p[1] - .7, 6.7], t: [s.roof.t[0], s.roof.t[1], 4.2], fov: 46, hand: 0, dur: 20, onTick: (k, el) => {
+          const lapse = el < 3.9, night = lapse ? Math.pow(Math.max(0, Math.sin(Math.PI * el / 1.3)), 6) : 0;
+          PL.setVeil(night * .85); if (v.clouds) v.clouds.speed = lapse ? 90 : 1;
+          if (!swapped && el > 1.95) { swapped = true; E.jump(5, { side: true, dipMs: 0 }); } } });
+        await wait(id, 4300); PL.setVeil(0); if (v.clouds) v.clouds.speed = 1; }
+      await say(id, 'year5'); await wait(id, 1600); E.showLedger(null);
+      // the ending: his photos on the ledge at home, under the end card
+      if (await PL.show('photowall', { fade: 900 })) await wait(id, 5000);
     }
     // 19 · end card
     end.classList.add('on'); st.classList.add('ended');
@@ -377,7 +416,7 @@ export function installStory(v) {
 
   // ---------------------------------------------------------------- start / stop
   function cleanup() {
-    run++; cancelled?.resolve(); showSub(null); caption(null); end.classList.remove('on'); st.classList.remove('ended'); endInsert();
+    run++; cancelled?.resolve(); showSub(null); caption(null); end.classList.remove('on'); st.classList.remove('ended'); endInsert(); PL.clear(); if (v.clouds) v.clouds.speed = 1;
     for (const a of Object.values(vo)) { try { a.pause(); } catch (e) {} }
     A.stopAll(.8);
     if (ambWasOn && v.aaa) { try { v.aaa.set('ambience', true); } catch (e) {} } ambWasOn = null;
@@ -407,6 +446,6 @@ export function installStory(v) {
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'story'; btn.textContent = '▶ Watch the story';
   btn.onclick = () => { A.init(); window.__v.play ? play() : window.__playerReady?.then(p => p && play()); };
   document.getElementById('ui')?.prepend(btn);
-  window.__story = { play, stop: cleanup, audio: A, get run() { return run; }, debug: { makePoster, shot, buildBridge, insert } };   // debug: used by the shot tests
+  window.__story = { play, stop: cleanup, audio: A, get run() { return run; }, debug: { makePoster, shot, buildBridge, insert, plates: PL } };   // debug: used by the shot tests
   return window.__story;
 }

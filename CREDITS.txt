@@ -699,3 +699,12 @@ library voice "Yugandhar - Warm, Clear Hindi Narrator"), used under the ElevenLa
 it. The narrator is a synthetic voice and does not represent a real person. Takes were trimmed and loudness-matched with
 FFmpeg; the script is STORY_LINES in story.js. Music, ambience and effects are listed under AUDIO CREDITS above; free
 roam (aaa.js) now also plays those ambience recordings under its procedural sound.
+
+Story plates (assets/story/plates/*.webp, plates.js): photographic stills generated for this project with ChatGPT image
+generation from the project's own Ravi reference sheet (source/life/ravi/ravi_reference_sheet.png); originals in
+source/life/ravi/chatgpt. Ravi is a fictional character; his face is AI-generated and does not depict a real person.
+The props (desk, archive photograph, lathe and CNC chucks, chulha, gas stove, wall) were generated the same way, with no
+people, hands or brands in them. The motorbike's tank decal was painted out by hand in the web copy so no brand-like
+lettering shows. All words seen on the plates (the job post, the admission form and stamp, the ID card) are drawn in code.
+Synthesised effects (assets/story/audio): sfx_stamp, sfx_iti_bell and sfx_phone were made for this project with FFmpeg's
+aevalsrc tone generator; no recordings are used.

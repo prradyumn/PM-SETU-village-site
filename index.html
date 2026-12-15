@@ -213,6 +213,7 @@ const FOG_COL = new THREE.Color().setRGB(0.66, 0.58, 0.48);
 const LM_FILL = 'vec3(0.88, 0.93, 1.0)';   // sky fill: a little cooler and ~8% weaker than the bake
 scene.fog = new THREE.FogExp2(FOG_COL, 0.00085);
 const CLOUD_T = { value: 0 };
+const CLOUDS = { speed: 1 }; let cloudClock = 0;   // the story's time-lapse runs the clouds fast (window.__v.clouds.speed)
 const CLOUD_GLSL = `uniform float uCloudT;
   float clN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
@@ -1534,7 +1535,7 @@ const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 function frame() {
   if (paused) return;
   const rawDelta = clock.getDelta(), dt = Math.min(rawDelta, 0.05);
-  uTime.value += dt; water.material.uniforms.time.value += dt * 0.35; gradeU.uTime.value = uTime.value; updateAtmos(dt, uTime.value); cloudMat.uniforms.uT.value = uTime.value; CLOUD_T.value = uTime.value; cloudMesh.position.x = camera.position.x; cloudMesh.position.z = camera.position.z;
+  uTime.value += dt; water.material.uniforms.time.value += dt * 0.35; gradeU.uTime.value = uTime.value; updateAtmos(dt, uTime.value); cloudClock += dt * CLOUDS.speed; cloudMat.uniforms.uT.value = cloudClock; CLOUD_T.value = cloudClock; cloudMesh.position.x = camera.position.x; cloudMesh.position.z = camera.position.z;
   if (portal) { portal.tick(dt); portal.lod(camera.position); }
   if (fly) {
     // with houses in the way: climb, travel above the roofs, then come down; otherwise a gentle arc
@@ -1693,7 +1694,7 @@ function prefetchLab() {
     fetch(`lab/mesh/${n}.bin`).catch(() => {});
   }
 }
-window.__v = { THREE, scene, camera, goStop, gradeLook, looks: () => lookNow, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
+window.__v = { THREE, scene, camera, clouds: CLOUDS, goStop, gradeLook, looks: () => lookNow, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
   saveFrame, gradeNow, gradeTo, applyGrade, gradeU,
   effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE, life: LIFE, dof: DOF,
   addSmoke, smokeSources, uTime, lay };
