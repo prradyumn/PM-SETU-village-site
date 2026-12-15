@@ -134,11 +134,16 @@ async function buildSky() {
 // lightmaps        -> KTX2 at full size (ETC1S q255 measures 36 dB against the JPG source) + a small lo/ copy
 const webpQ = (src, dst, q) => run('cwebp', ['-quiet', '-m', '6', '-q', String(q), '-sharp_yuv', '-metadata', 'none', src, '-o', dst]);   // lossy WebP, a third to two thirds smaller than the JPGs
 const KEEP = ['clouds.jpg', 'waternormals.jpg'];
+const UNUSED = ['bark', 'field', 'ghat_stone'];   // no material in the world data uses these (request trace, December 2026): not shipped
 async function buildTex() {
   const jobs = [], srcT = path.join(SRC, 'tex');
   for (const f of fs.readdirSync(srcT)) {
     const src = path.join(srcT, f), name = f.replace(/\.(jpg|webp)$/, '');
-    if (KEEP.includes(f)) { fs.copyFileSync(src, out('tex', f)); if (f === 'clouds.jpg') jobs.push(() => webpQ(src, out('tex', 'clouds.webp'), 88)); continue; }
+    if (UNUSED.includes(name.replace(/_n$/, ''))) continue;
+    if (KEEP.includes(f)) {   // single-tier: clouds as lossy WebP; the water normals without chroma subsampling (q84: 32.6 dB, under the ripples)
+      jobs.push(() => f === 'clouds.jpg' ? webpQ(src, out('tex', 'clouds.webp'), 88) : sharp(src).webp({ quality: 84, smartSubsample: false }).toFile(out('tex', name + '.webp')));
+      continue;
+    }
     if (name.endsWith('_n')) {
       jobs.push(() => sharp(src).resize(512, 512, { kernel: 'lanczos3' }).webp({ quality: 92, smartSubsample: false }).toFile(out('tex', name + '.webp')));
       continue;
@@ -153,13 +158,14 @@ async function buildTex() {
       await basisu(['-ktx2', '-etc1s', '-q', alpha ? '210' : '190', '-mipmap', '-y_flip', '-srgb', ...(alpha ? [] : ['-no_alpha']), input, '-output_file', out('tex', name + '.ktx2')]);
       if (input !== src) fs.unlinkSync(input);
     });
-    jobs.push(() => sharp(src).resize(128, 128, { fit: 'fill' })[alpha ? 'webp' : 'jpeg']({ quality: 72 }).toFile(out('tex', 'lo', name + (alpha ? '.webp' : '.jpg'))));
+    jobs.push(() => sharp(src).resize(128, 128, { fit: 'fill' }).webp({ quality: 72 }).toFile(out('tex', 'lo', name + '.webp')));
   }
   for (const [n, lo] of [['built', 1024], ['blocks', 256], ['terrain', 512]]) {
     const src = path.join(SRC, 'data', `lm_${n}.jpg`);
     jobs.push(() => basisu(['-ktx2', '-etc1s', '-q', '255', '-mipmap', '-y_flip', '-srgb', '-no_alpha', src, '-output_file', out('data', `lm_${n}.ktx2`)]));
-    jobs.push(() => sharp(src).resize(lo, lo, { kernel: 'lanczos3' }).jpeg({ quality: 82 }).toFile(out('data', 'lo', `lm_${n}.jpg`))
-      .then(() => webpQ(out('data', 'lo', `lm_${n}.jpg`), out('data', 'lo', `lm_${n}.webp`), 82)));
+    const tmp = path.join(os.tmpdir(), `lm_${n}_lo.png`);   // resized losslessly, then one lossy WebP encode
+    jobs.push(() => sharp(src).resize(lo, lo, { kernel: 'lanczos3' }).png().toFile(tmp)
+      .then(() => webpQ(tmp, out('data', 'lo', `lm_${n}.webp`), 82)).then(() => fs.unlinkSync(tmp)));
   }
   await pool(jobs);
   const sum = d => fs.readdirSync(path.join(ROOT, d)).filter(f => fs.statSync(path.join(ROOT, d, f)).isFile()).reduce((a, f) => a + size(path.join(ROOT, d, f)), 0);
@@ -198,7 +204,6 @@ async function buildLab() {
     const big = [];
     for (const u of used) {
       const src = path.join(SRC, 'lab', 'mesh', u), m = await sharp(src).metadata();
-      fs.copyFileSync(src, out('lab', 'mesh', u));                    // JPG fallback when no KTX2 loader is passed in
       // big textures, and small ones without any text on them (lab.js applies the same rule to choose what to request)
       const mats = Object.entries(texOf).filter(([, t]) => t.map === u || t.emit === u).map(([k]) => k);
       const plain = mats.length && mats.every(k => /^(BAKED_metal|BAKED_outside|BAKED_sign_floor_arrow)/.test(k));
@@ -208,9 +213,12 @@ async function buildLab() {
         let ksrc = src; if (cap) { ksrc = path.join(os.tmpdir(), `lab_${u.replace(/\.jpg$/, '')}_${cap}.png`); await sharp(src).resize(cap, cap, { kernel: 'lanczos3' }).png().toFile(ksrc); }
         return basisu(['-ktx2', '-etc1s', '-q', '230', '-mipmap', '-srgb', '-no_alpha', ksrc, '-output_file', out('lab', 'mesh', u.replace(/\.jpg$/, '.ktx2'))]); }); }
     }
-    // the rest load as WebP (lab.js), except the window glow, which WebP makes bigger
-    for (const u of used) if (!big.includes(u) && !Object.entries(texOf).some(([k, t]) => /^window_plate/.test(k) && (t.map === u || t.emit === u)))
-      ktx.push(() => webpQ(path.join(SRC, 'lab', 'mesh', u), out('lab', 'mesh', u.replace(/\.jpg$/, '.webp')), 90));
+    // every texture also ships as WebP: what lab.js loads when it isn't GPU-compressed, and the fallback when a KTX2 fails.
+    // The window glow is the exception: WebP makes it bigger, so it ships as its JPG
+    for (const u of used) {
+      if (Object.entries(texOf).some(([k, t]) => /^window_plate/.test(k) && (t.map === u || t.emit === u))) fs.copyFileSync(path.join(SRC, 'lab', 'mesh', u), out('lab', 'mesh', u));
+      else ktx.push(() => webpQ(path.join(SRC, 'lab', 'mesh', u), out('lab', 'mesh', u.replace(/\.jpg$/, '.webp')), 90));
+    }
     doc.getRoot().setExtras({ texOf, ktx2: big });
     const glb = await io.writeBinary(doc);
     const f = out('lab', 'mesh', room + '.bin'); fs.writeFileSync(f, zlib.gzipSync(Buffer.from(glb), { level: 9 }));

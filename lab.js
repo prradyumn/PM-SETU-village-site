@@ -152,7 +152,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     return JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n)));
   }
   // big baked textures arrive GPU-compressed (KTX2) through the village's loader; the transcoded data is re-wrapped in this
-  // bundle's three.js classes (formats are plain GL enums, the same in both). Smaller ones, or no loader: plain JPG.
+  // bundle's three.js classes (formats are plain GL enums, the same in both). Everything else, and the fallback: WebP.
   function loadTex(uri, useKtx, webp) {
     return texCache[uri] ||= (async () => {
       if (useKtx && ktx2) {
@@ -182,7 +182,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     const jpgOnly = new Set(Object.entries(texOf).filter(([k]) => /^window_plate/.test(k)).flatMap(([, t]) => [t.map, t.emit]));
     for (const [k, t] of Object.entries(texOf)) if (/^(BAKED_metal|BAKED_outside|BAKED_sign_floor_arrow)/.test(k) && t.map && !ktxList.includes(t.map)) ktxList.push(t.map);
     const [tex, gltf] = await Promise.all([
-      Promise.all(uris.map(async u => [u, await loadTex(u, ktxList.includes(u), !ktxList.includes(u) && !jpgOnly.has(u))])).then(Object.fromEntries),
+      Promise.all(uris.map(async u => [u, await loadTex(u, ktxList.includes(u), !jpgOnly.has(u))])).then(Object.fromEntries),
       gltfLoader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), './'),
     ]);
     const planes = [L.clip, L.cutPlane];

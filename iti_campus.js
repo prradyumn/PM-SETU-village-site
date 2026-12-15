@@ -22,7 +22,7 @@ export async function installCampus(v = window.__v, pre = prefetchCampus(v.ktx2)
   // geometry: gzip'd GLB with meshopt geometry (tools/build.mjs), and the baked masonry atlas
   let [glb, img, stone] = await Promise.all([pre.glbP, pre.masonryP, pre.stoneP]);
   const masonry = new THREE.Texture(img); masonry.needsUpdate = true;
-  if (!stone) stone = new THREE.TextureLoader().load('tex/lo/concrete.jpg');
+  if (!stone) stone = new THREE.TextureLoader().load('tex/lo/concrete.webp');
   masonry.flipY = false;
   masonry.colorSpace = THREE.SRGBColorSpace; masonry.wrapS = masonry.wrapT = THREE.RepeatWrapping; masonry.anisotropy = 8;
   const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + new DataView(glb.buffer, glb.byteOffset).getUint32(12, true))));

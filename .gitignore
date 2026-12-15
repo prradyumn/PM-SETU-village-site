@@ -9,3 +9,5 @@ grade/luts/*.png
 source/life/inserts/*_frames/
 source/life/previews/
 source/life/gemini/
+.DS_Store
+**/.DS_Store

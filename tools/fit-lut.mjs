@@ -1,6 +1,6 @@
 // Fit a 33^3 .cube LUT from (original, graded) frame pairs: global polynomial prior + regularized lattice residual.
 // Premiere 2027 has no Lumetri "Export .cube", so the grade is measured instead: export the same frames graded.
-// usage (from tools/): node fit-lut.mjs [out=../data/grade.cube]   reads ../grade/frames/<n>.png and ../grade/graded/<n>0.png
+// usage (from tools/): node fit-lut.mjs [out=../source/grade/display_grade_stills.cube]   reads ../grade/frames/<n>.png and ../grade/graded/<n>0.png
 //        node fit-lut.mjs --log [out=../data/grade_log.cube]   the log footage: ../grade/log-fit/src/<n>.png and ../grade/log-fit/graded/<n>0.png
 //        (log-in / display-out: index.html applies it in place of AgX once GRADE_LOG_LUT points at it)
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url'; import sharp from 'sharp';
@@ -77,5 +77,5 @@ if (all.length > 1) for (let h = 0; h < all.length; h++) { const L = fit(all.fil
 const L = fit(all); for (const p of all) console.log('fit all, on', p.n, err(L, p));
 let out = `TITLE "PM-SETU Premiere grade (fitted from Lumetri ${LOG ? 'grade of the LogC3 footage, log in' : 'stills'})"\nLUT_3D_SIZE ${N}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n`;
 for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const n = ((k * N + j) * N + i) * 3; out += `${L[n].toFixed(6)} ${L[n + 1].toFixed(6)} ${L[n + 2].toFixed(6)}\n`; }
-const OUT = ARGS[0] || path.join(HERE, '..', 'data', LOG ? 'grade_log.cube' : 'grade.cube');
+const OUT = ARGS[0] || path.join(HERE, '..', LOG ? 'data/grade_log.cube' : 'source/grade/display_grade_stills.cube');
 fs.writeFileSync(OUT, out); console.log('wrote', OUT, (out.length / 1024).toFixed(0) + ' KB');

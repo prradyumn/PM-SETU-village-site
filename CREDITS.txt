@@ -605,7 +605,7 @@ sfx_kettle.m4a  (10.42 s)
   Source:  https://commons.wikimedia.org/wiki/File:Boiling_water_being_poured_into_a_mug_for_tea.ogg
   Licence: Public domain (PD-author, released worldwide by its author via pdsounds.org; Wikimedia Commons)  <https://commons.wikimedia.org/wiki/Template:PD-author>
 
-sfx_cooker.m4a  (12.0 s)
+sfx_cooker.m4a  (12.0 s; not in the current cut, kept in source/story/audio_spare)
   Title:   Pressure cooker
   Author:  Joseph SARDIN
   Source:  https://bigsoundbank.com/pressure-cooker-s0805.html
@@ -660,7 +660,7 @@ sfx_construction.m4a  (20.0 s)
   Licence: CC0 1.0 (both sources)  <https://creativecommons.org/publicdomain/zero/1.0/>
   Also:    https://opengameart.org/content/metal-interactions
 
-sfx_footsteps.m4a  (20.0 s)
+sfx_footsteps.m4a  (20.0 s; not in the current cut, kept in source/story/audio_spare)
   Title:   Footsteps on Gravels #4
   Author:  Joseph SARDIN & Axeline T.
   Source:  https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html

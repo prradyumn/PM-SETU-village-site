@@ -126,7 +126,7 @@ function tex(name, ext = 'jpg', srgb = true) {
   if (name.endsWith('_n')) return slot(name, 2, () => {           // normals: flat until the real map arrives
     const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; return t;
   }, () => texLoader.loadAsync(`tex/${name}.webp`));
-  return slot(name, 1, () => loTex(`tex/lo/${name}.${ext === 'webp' ? 'webp' : 'jpg'}`, srgb), () => ktx2.loadAsync(`tex/${name}.ktx2`));
+  return slot(name, 1, () => loTex(`tex/lo/${name}.webp`, srgb), () => ktx2.loadAsync(`tex/${name}.ktx2`));
 }
 function lmTex(name) {
   return slot('lm_' + name, 0, () => { const t = loTex(`data/lo/lm_${name}.webp`, true); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.channel = 1; return t; },
@@ -616,7 +616,7 @@ const GX = new Float32Array(unshuffle(chunk(T.GX), 4).buffer), GY = new Float32A
 }
 
 // ---------------------------------------------------------------- water
-const wn = plainTex('tex/waternormals.jpg'); wn.wrapS = wn.wrapT = THREE.RepeatWrapping;
+const wn = plainTex('tex/waternormals.webp'); wn.wrapS = wn.wrapT = THREE.RepeatWrapping;
 // the reflection re-renders the scene every frame: 512² is plenty under the ripple distortion, and ground clutter (layer 1) stays out of it
 const water = new Water(new THREE.PlaneGeometry(9000, 9000), {
   // screen-shaped (it is projected on screen), and HDR below: the sunrise sky and glints don't clip at 1.0
@@ -1253,7 +1253,7 @@ function applyGrade(k) {    // ease the live grade toward the stop's target (k =
 }
 applyGrade(1);
 // a display-space creative LUT on top of the engine's own look, to try one: ?lut=<33³ .cube url> (turns the looks off).
-// (data/grade.cube, fitted from graded stills before the log footage existed, is kept for that: ?lut=data/grade.cube)
+// (the grade fitted from graded stills before the log footage existed is kept, undeployed, in source/grade/display_grade_stills.cube)
 const lutUrl = Q.get('lut');
 if (lutUrl && !LOGM) new LUTCubeLoader().loadAsync(lutUrl).then(r => {
   gradeU.tLut.value = r.texture3D; grade.material.defines.USE_LUT = ''; grade.material.defines.LUT_N = (r.size || 33).toFixed(1); grade.material.needsUpdate = true;

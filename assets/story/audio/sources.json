@@ -110,16 +110,6 @@
     "notes": "Hot water / tea being poured into a mug (pouring, not a boiling kettle)."
   },
   {
-    "file": "sfx_cooker.m4a",
-    "title": "Pressure cooker",
-    "author": "Joseph SARDIN",
-    "source_page": "https://bigsoundbank.com/pressure-cooker-s0805.html",
-    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "duration_s": 12.0,
-    "notes": "0:21-0:33: steam rushing out of a (European-style) pressure cooker valve. This is a steam hiss, NOT the pulsed whistle of an Indian weighted-valve cooker; no CC0/PD recording of that was found."
-  },
-  {
     "file": "sfx_motorbike.m4a",
     "title": "Scooter Passage",
     "author": "Joseph SARDIN",
@@ -198,16 +188,6 @@
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "duration_s": 20.0,
     "notes": "Bed: 20 s (0:04-0:24) of an electric cement mixer turning concrete. Layered: steel clanks (metal_interaction1/2, metal_swing1) from https://opengameart.org/content/metal-interactions (CC0), at 2.5, 7, 13 and 16.5 s. No crane recording used."
-  },
-  {
-    "file": "sfx_footsteps.m4a",
-    "title": "Footsteps on Gravels #4",
-    "author": "Joseph SARDIN & Axeline T.",
-    "source_page": "https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html",
-    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "duration_s": 20.0,
-    "notes": "First 20 s: first-person steps on a gravel mountain path. Peaky, so about -29 LUFS after limiting; raise it in the mixer."
   },
   {
     "file": "sfx_train.m4a",
