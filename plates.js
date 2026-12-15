@@ -145,7 +145,7 @@ export function createPlates(st, base) {
     } },
     // into the photo: a framed photograph of the old workshop on the corridor wall; the camera pushes into it, then the lab
     archive: { imgs: ['archive'], depth: ['archive'], draw(t, W, H, I) {
-      const A = PLATES.archive.photo, k = ease(clamp(t / 4.2));
+      const A = PLATES.archive.photo, k = ease(clamp(t / 2.8));
       g.save(); g.filter = `sepia(${lerp(.15, .65, k)})`;
       dd(I, 'archive', cover(I.archive, W, H, { s: lerp(1.02, A.fill, k), fx: A.cx, fy: A.cy }), { x: lerp(.006, -.004, k), y: 0, focus: .6 }); g.restore();
     } },
@@ -288,7 +288,8 @@ export function createPlates(st, base) {
   function size() { const d = Math.min(1.5, devicePixelRatio || 1), W = Math.round(innerWidth * d), H = Math.round(innerHeight * d); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } return [W, H]; }
   function loop(now) {
     raf = 0; if (!cur) return;
-    const [W, H] = size(), t = (now - cur.t0) / 1000;
+    cur.t += Math.min(.05, Math.max(0, (now - cur.last) / 1000)); cur.last = now;   // a stalled frame holds the motion instead of jumping it
+    const [W, H] = size(), t = cur.t;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     try { cur.P.draw(t, W, H, cur.I, cur.S); } catch (e) { console.warn('plate', e); }
     finish(W, H, cur.P.warm ?? 1);
@@ -299,7 +300,7 @@ export function createPlates(st, base) {
     const P = PLATES[name]; if (!P) return false;
     const [imgs, deps] = await Promise.all([Promise.all(P.imgs.map(load)), Promise.all((P.depth || []).map(n => load(n + '_depth')))]); if (imgs.some(i => !i)) return false;
     const I = {}; P.imgs.forEach((n, i) => { I[n] = imgs[i]; }); (P.depth || []).forEach((n, i) => { I[n + '_depth'] = deps[i]; });   // a missing depth map: drawn flat
-    cur = { P, I, S: { ...(o.state || {}) }, t0: performance.now() - (o.at || 0) * 1000, name };
+    cur = { P, I, S: { ...(o.state || {}) }, t: o.at || 0, last: performance.now(), name };
     cv.style.transition = `opacity ${o.fade ?? 0}ms ease`; cv.style.opacity = 1;
     if (!raf) raf = requestAnimationFrame(loop);
     return true;

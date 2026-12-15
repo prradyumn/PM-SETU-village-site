@@ -934,10 +934,15 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       renderer.autoClear = true;
     }
   }
+  // shaders compile off the frame (KHR_parallel_shader_compile) before they are first drawn, so opening the lab doesn't
+  // stall the page; drawing waits for them, at most 2.5 s
+  let warm = null;
+  const warmUp = () => { const all = [[scene, camera], [frontScene, frontCam], [compScene, orthoCam], [glassScene, camera]];
+    warm = Promise.race([Promise.all(all.map(([s, c]) => renderer.compileAsync(s, c).catch(() => {}))), new Promise(r => setTimeout(r, 2500))]).then(() => { warm = null; }); return warm; };
   function frame(now) {
     if (!running) return;
     const dt = Math.min((now - last) / 1000, 0.05); last = now;
-    tick(Math.max(dt, 0)); draw();
+    tick(Math.max(dt, 0)); if (!warm) draw();
     if (++frames === 30) window.__labReady = true;
     requestAnimationFrame(frame);
   }
@@ -956,7 +961,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
 
   // ---------------------------------------------------------------- go
   setBuild(labs.old, -1, 0); setBuild(labs.neu, -1, 0);
-  requestAnimationFrame(frame);
+  warmUp(); requestAnimationFrame(frame);
   sound?.zone('lab', mode);
   if (phase === 'portal') {
     root.style.transition = 'none'; root.style.opacity = 1;
@@ -967,6 +972,7 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     controls.enabled = false; view = 'doll'; setCut(1);
     camera.position.copy(PORTAL.anchor); controls.target.copy(VIEWS.doll.t); camera.fov = VIEWS.doll.fov; camera.updateProjectionMatrix(); camera.lookAt(VIEWS.doll.t);
     await Promise.all([labs.old.mesh.initialized, labs.old.ready, studentP, gridP]);
+    await warmUp();
     if (await studentP) { W.ST = await studentP; W.grid = await gridP; startWalk(true); }   // you are the student, just through the portal
     fluid = 1; liveSim = true; sim.reset(); sim.drop(0.5, 0.5, 0.06, 1.6);
     const cv = renderer.domElement; cv.style.transition = 'opacity .55s ease'; requestAnimationFrame(() => { cv.style.opacity = 1; });

@@ -40,6 +40,7 @@
 <script type="module">
 import * as THREE from 'three';
 import {installWorks} from './industry.js';
+import { createGrass } from './grass.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { Water } from 'three/addons/objects/Water.js';
@@ -54,6 +55,7 @@ import { N8AOPass } from 'n8ao';
 import { makeGlassPortal } from './portal.js';
 
 const Q = new URLSearchParams(location.search);
+const GRASS_ON = !Q.has('noGrass');   // ?noGrass: the old cards only, for comparison
 const RENDER = Q.has('shot');
 if (RENDER) document.body.classList.add('render');
 window.__full = false;
@@ -109,6 +111,7 @@ function swapTexture(lo, hi) {
   for (const u of slotUniforms) if (u.value === lo) u.value = hi;
   scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'lightMap', 'alphaMap']) if (m[k] === lo) m[k] = hi; });
   lo.dispose(); renderer.shadowMap.needsUpdate = true;
+  try { renderer.initTexture(hi); } catch (e) {}   // upload now, while it streams in, not at the first cut that sees it
 }
 function slot(key, prio, makeLo, loadHi) {
   if (slots[key]) return slots[key].cur;
@@ -770,9 +773,9 @@ function addLife(mesh, kind) {
 }
 const LIFE = { boats: addLife(builtG.getObjectByName('boat_wood'), 'boat'),
   cloth: ['cloth_a', 'cloth_b', 'cloth_c', 'cloth_d'].reduce((s, k) => s + addLife(builtG.getObjectByName(k), 'cloth'), 0) };
-function vegMaterial(opts, windAmp, flutter, far = 0) {
+function vegMaterial(opts, windAmp, flutter, far = 0, near = 0) {
   const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.78, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.45 }, opts));
-  m.customProgramCacheKey = () => `veg${windAmp}_${flutter}_${far}`;
+  m.customProgramCacheKey = () => `veg${windAmp}_${flutter}_${far}_${near}`;
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime; sh.uniforms.uSunDir = { value: sunDir }; sh.uniforms.uSunCol = { value: sunCol.clone().multiplyScalar(SUN_I) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
@@ -790,7 +793,8 @@ function vegMaterial(opts, windAmp, flutter, far = 0) {
         transformed.x += sin(uTime * 0.9 + ph) * sway + sin(uTime * 2.3 + ph * 2.0) * sway * 0.3;
         transformed.z += cos(uTime * 0.7 + ph * 1.3) * sway * 0.6;
         transformed += normal * sin(uTime * 4.0 + position.x * 2.1 + position.z * 1.7 + ph) * ${flutter.toFixed(4)};
-        ${far ? `transformed *= 1.0 - smoothstep(${(far - 40).toFixed(1)}, ${far.toFixed(1)}, distance((modelMatrix * vec4(ip.xyz, 1.0)).xyz, cameraPosition));` : ''}`);
+        ${far ? `transformed *= 1.0 - smoothstep(${(far - 40).toFixed(1)}, ${far.toFixed(1)}, distance((modelMatrix * vec4(ip.xyz, 1.0)).xyz, cameraPosition));` : ''}
+        ${near ? `transformed *= smoothstep(${(near - 6).toFixed(1)}, ${near.toFixed(1)}, distance((modelMatrix * vec4(ip.xyz, 1.0)).xyz, cameraPosition));` : ''}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `#ifdef USE_MAP
         { vec2 tsz = vec2(textureSize(map, 0)); vec2 ddx = dFdx(vMapUv * tsz), ddy = dFdy(vMapUv * tsz);
           float mipL = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
@@ -889,17 +893,18 @@ const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: 
 const neemShadow = instanced(neemGeometry(), [new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), shadowOnly], neems, t => tm(t.x, t.y, t.z - 0.2, treeScale(t) * 1.05, t.r));
 neemShadow.receiveShadow = false;
 // photo impostor trees: billboards that stay upright at eye level and tilt toward high cameras
-function impostor(texName, items, Ht, base, scaleFn, tint) {
+function impostor(texName, items, Ht, base, scaleFn, tint, near = 0) {
   const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5 - base, 0);
   const m = new THREE.MeshBasicMaterial({ color: tint || 0xffffff, map: tex(texName, 'webp'), alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide });
   m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;
-  m.customProgramCacheKey = () => 'impostor';
+  m.customProgramCacheKey = () => 'impostor' + near;
   m.onBeforeCompile = sh => {
     sh.uniforms.uSunDir = { value: sunDir }; sh.uniforms.uSun = { value: sunCol.clone().multiplyScalar(SUN_I / PI) }; sh.uniforms.uTime = uTime;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
         attribute vec3 aInd; varying vec3 vInd; varying vec3 vTintV; varying float vLit; uniform vec3 uSunDir; uniform float uTime;`)
       .replace('#include <project_vertex>', `
-        vec4 ip = instanceMatrix[3]; float sc = length(instanceMatrix[0].xyz);
+        vec4 ip = instanceMatrix[3]; float sc = length(instanceMatrix[0].xyz);${near ? `
+        sc *= smoothstep(${(near - 8).toFixed(1)}, ${near.toFixed(1)}, distance(ip.xyz, cameraPosition));` : ''}
         float hv = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453); float fx = hv > 0.5 ? -1.0 : 1.0;
         vec3 toCamF = normalize(cameraPosition - (ip.xyz + vec3(0.0, sc * 0.4, 0.0)));
         vec3 toCam = normalize(vec3(toCamF.x, 0.0, toCamF.z) + 1e-5);
@@ -939,7 +944,7 @@ neemMesh.add(impostor('tree_neem', neemA, 11.5, 0.077, treeScale), impostor('tre
 const palmMesh = impostor('tree_palm', palms, 12.0, 0.001, t => t.s);
 const kind = k => lay.trees.filter(t => t.t === k);
 neemMesh.add(impostor('banana', kind('banana'), 4.2, 0.01, t => t.s), impostor('bamboo', kind('bamboo'), 11.0, 0.01, t => t.s),
-  impostor('tree_neem', kind('shrub'), 3.0, 0.077, t => t.s), impostor('reeds', kind('reed'), 2.3, 0.01, t => t.s, new THREE.Color().setRGB(1.0, 0.93, 0.74)));
+  impostor('tree_neem', kind('shrub'), 3.0, 0.077, t => t.s), impostor('reeds', kind('reed'), 2.3, 0.01, t => t.s, new THREE.Color().setRGB(1.0, 0.93, 0.74), GRASS_ON ? 56 : 0));
 // invisible palm shadow casters from the modelled palm
 const palmShadowMats = [new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, alphaTest: 0.5, map: tex('palm_frond', 'webp'), side: THREE.DoubleSide })];
 const palmShadow = instanced(palmGeometry(), palmShadowMats, palms, t => tm(t.x, t.y, t.z - 0.2, t.s * 1.2, t.r));
@@ -965,7 +970,7 @@ const paved = (x,y) => (x > -108.2 && x < -55.6 && y > -40.2 && y < 22.2) ||
                          (x > 128 && x < 214 && y > -98 && y < 102);
 const fieldPlants = instances(lay.crops).filter(c => !paved(c.x, c.y));
 // grass tufts (dry winter grass), same card as wheat but short and straw-tinted
-const tuftMat = vegMaterial({ map: tex('tuft_card', 'webp'), alphaTest: 0.5, alphaToCoverage: true, color: new THREE.Color().setRGB(1.0, 0.95, 0.85) }, 0.05, 0.0, CROP_FAR);
+const tuftMat = vegMaterial({ map: tex('tuft_card', 'webp'), alphaTest: 0.5, alphaToCoverage: true, color: new THREE.Color().setRGB(1.0, 0.95, 0.85) }, 0.05, 0.0, CROP_FAR, GRASS_ON ? 40 : 0);
 tuftMat.map.wrapS = tuftMat.map.wrapT = THREE.ClampToEdgeWrapping;
 const tufts = instances(lay.tufts).filter(c => !paved(c.x, c.y));
 // Use the same centre lines for geometry and shading. Existing plants
@@ -1010,6 +1015,10 @@ cropField(cropGeometry(0.55, 0.38), tuftMat, tufts, it => tm(it.x, it.y, it.z - 
 const cropM = (it) => tm(it.x + (rnd() - .5) * .65, it.y + (rnd() - .5) * .75, it.z - 0.07, it.scale*(.78 + rnd()*.43), rnd() * PI);
 cropField(cropGeometry(1.72, 1.15), mustardMat, crops.filter(c => c.k === 0), cropM);
 cropField(cropGeometry(1.2, 0.95), wheatMat, crops.filter(c => c.k === 1), cropM);
+// real-blade grass near the camera (grass.js): splat-painted ground, the dry tufts and the riverbank kaash; their cards and
+// impostors above fade out where the blades take over
+const grass = GRASS_ON ? createGrass({ THREE, scene, camera, uTime, sunDir, sunCol, SUN_I, lightMap: lmTex('terrain'), lightMapIntensity: PI * meta.lightmaps.terrain.scale * .91,
+  splatUrl: 'data/splat.webp', GX, GY, Z, tnx, tny, paved, tufts, reeds: kind('reed'), waterY: water.position.y, pix: wirePix }) : null;
 
 // ---------------------------------------------------------------- post
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType }));
@@ -1569,7 +1578,7 @@ function frame() {
   if (PL && PL.active && !playExt) { playExt = shadowExtent; shadowExtent = 60; } else if (!(PL && PL.active) && playExt) { shadowExtent = playExt; playExt = 0; }
   const focus = PL && PL.active ? PL.focus.clone().addScaledVector(camera.getWorldDirection(_fwd).setY(0).normalize(), 24) : walk.isLocked ? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(60)) : orbit.target.clone().lerp(camera.position, 0.35);
   if (window.__v.aaa) window.__v.aaa.tick(rawDelta, focus, shadowExtent); else placeShadow(focus);
-  cullCrops();
+  cullCrops(); grass?.update();
   wirePix.value = 2 * Math.tan(camera.fov * PI / 360) / (innerHeight * renderer.getPixelRatio());
   const sq = stats && stats.begin();
   composer.render(dt);
@@ -1695,7 +1704,7 @@ function prefetchLab() {
   }
 }
 window.__v = { THREE, scene, camera, clouds: CLOUDS, prefetchLab, goStop, gradeLook, looks: () => lookNow, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
-  saveFrame, gradeNow, gradeTo, applyGrade, gradeU,
+  saveFrame, gradeNow, gradeTo, applyGrade, gradeU, grassBusy: () => !!grass?.busy,
   effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE, life: LIFE, dof: DOF,
   addSmoke, smokeSources, uTime, lay };
 // fetch the later modules while the campus installs, rather than one after another

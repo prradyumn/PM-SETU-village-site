@@ -5,8 +5,8 @@ export function makeGlassPortal(THREE, { envMap = null, w = 2.5, h = 3.6 } = {})
   const g = new THREE.Group(); g.name = 'ITI portal';
 
   // slow liquid ripples on the surface: a tiling normal map, scrolled two ways at once in the shader below
-  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
-  { const x = cv.getContext('2d'), img = x.createImageData(N, N), H = new Float32Array(N * N), TAU = Math.PI * 2;
+  const N = 256, cached = makeGlassPortal.ripple, cv = cached || document.createElement('canvas'); if (!cached) { cv.width = cv.height = N; makeGlassPortal.ripple = cv; }   // computed once, shared (it takes ~0.2 s)
+  if (!cached) { const x = cv.getContext('2d'), img = x.createImageData(N, N), H = new Float32Array(N * N), TAU = Math.PI * 2;
     const waves = Array.from({ length: 9 }, (_, i) => [1 + (i * 7) % 5, 1 + (i * 3) % 4, (i * 1.7) % TAU, .7 / (1 + i * .35)]);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       let s = 0; for (const [a, b, ph, amp] of waves) s += amp * Math.sin(TAU * (a * i + b * j) / N + ph) * Math.cos(TAU * (b * i - a * j) / N + ph * .5);

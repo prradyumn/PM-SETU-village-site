@@ -118,8 +118,15 @@ export function installStory(v) {
   const race = (id, p) => Promise.race([p, cancelled.promise]).then(r => { live(id); return r; });
   const wait = (id, ms) => race(id, new Promise(r => setTimeout(r, ms)));
   const until = (id, fn, ms = 60000) => race(id, new Promise((r, j) => { const t0 = performance.now(); const k = () => fn() ? r() : performance.now() - t0 > ms ? j(new Error('story: timed out')) : setTimeout(k, 100); k(); }));
-  const fade = (id, to, ms = 500) => { fadeEl.style.transition = `opacity ${ms}ms ease`; fadeEl.style.opacity = to; return wait(id, ms); };
-  const black = on => { fadeEl.style.transition = 'none'; fadeEl.style.opacity = on ? 1 : 0; };    // a hard cut to / from black
+  // A new camera's first frame can take a moment (shaders, textures, shadows for what it now sees). Covers - black, an
+  // insert, a plate - only come off once a frame from the new camera has been drawn, so the old picture never flashes.
+  let frameNo = 0, shotFrame = -9; (function count() { frameNo++; requestAnimationFrame(count); })();
+  const fresh = () => new Promise(r => { const k = () => frameNo >= shotFrame + 2 && (!v.grassBusy?.() || frameNo > shotFrame + 20) ? r() : requestAnimationFrame(k); requestAnimationFrame(k); });   // looked at a frame later: a shot set right after the call counts
+  let blackGen = 0;
+  const fade = async (id, to, ms = 500) => { const g = ++blackGen; if (!to) await race(id, fresh()); if (g !== blackGen) return; fadeEl.style.transition = `opacity ${ms}ms ease`; fadeEl.style.opacity = to; return wait(id, ms); };
+  const black = on => { const g = ++blackGen; const set = () => { if (g === blackGen) { fadeEl.style.transition = 'none'; fadeEl.style.opacity = on ? 1 : 0; } };    // a hard cut to / from black
+    if (on) set(); else fresh().then(set); };
+  const hidePlate = ms => { const cur = PL.current; return fresh().then(() => { if (PL.current === cur) PL.hide(ms); }); };
   function showSub(line) { if (!line) { sub.classList.remove('on'); return; } MO.unsub(); sub.querySelector('.hi').textContent = line.hi; sub.querySelector('.en').textContent = line.en; sub.classList.add('on'); }
   function caption(hi, en) { if (!hi) { cap.classList.remove('on'); return; } cap.innerHTML = `${hi}<small>${en}</small>`; cap.classList.add('on'); }
   // a line of voice-over with its subtitle: as long as the recording, or a reading-time estimate without one
@@ -145,14 +152,14 @@ export function installStory(v) {
     await wait(id, hold || (m.dur || ins.duration || 4) * 1000 - 120);
     return true;
   }
-  const endInsert = () => { ins.classList.remove('on'); ins.pause(); };
+  const endInsert = () => { const src = ins.src; return fresh().then(() => { if (ins.src === src) { ins.classList.remove('on'); ins.pause(); } }); };
 
   // ---------------------------------------------------------------- the camera operator
   // positions as [x, y, height above the ground] in Blender metres; handheld drift scaled by `hand` (0 = locked off)
   const G = a => toThree(a[0], a[1], v.groundAt(a[0], a[1]) + a[2]);
   const tgt = new THREE.Vector3(), focusV = new THREE.Vector3();
   function shot(o) {
-    window.__shotN = (window.__shotN || 0) + 1;   // a new camera set-up: tools/log-capture.mjs cuts its clips here
+    window.__shotN = (window.__shotN || 0) + 1; shotFrame = frameNo;   // a new camera set-up: tools/log-capture.mjs cuts its clips here
     if (o.stop) v.goStop(o.stop, true);
     if (o.look) v.gradeLook?.(o.look);   // the colourist's look for this scene group (grade/GRADING_BRIEF.md), cut with the picture
     const P0 = G(o.p), T0 = G(o.t), P1 = o.p2 ? G(o.p2) : P0.clone(), T1 = o.t2 ? G(o.t2) : T0.clone();
@@ -199,7 +206,7 @@ export function installStory(v) {
     g.fillStyle = '#1f4f4c'; g.font = `600 76px ${DEV}`; g.fillText('नई लैब · नया हुनर', 512, 360);
     g.fillStyle = '#c2410c'; g.fillRect(0, 1290, 1024, 150); g.fillStyle = '#fff7ea'; g.font = `600 84px ${DEV}`; g.fillText('प्रवेश शुरू', 512, 1392);
     g.fillStyle = '#4a3a2a'; g.font = '600 34px Inter, system-ui, sans-serif'; g.fillText('GOVERNMENT ITI · NEW LABS · ADMISSIONS OPEN', 512, 1490);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; try { v.renderer?.initTexture(t); } catch (e) {}
     // the plain stretch of the house wall south of its door, east side of the main street: find the painted surface itself
     // (the collider box sits inside the facade) with a ray from mid-street, at eye height
     const at = { y: -26.6 }, g0 = v.groundAt(-10.5, at.y), ray = new THREE.Raycaster(toThree(-10.5, at.y, g0 + 2), new THREE.Vector3(1, 0, 0), 0, 8);
@@ -282,7 +289,7 @@ export function installStory(v) {
     shot({ look: 'dawn', p: [s.roof.p[0] - .6, s.roof.p[1] - .7, 6.7], t: [s.roof.t[0], s.roof.t[1], 4.2], fov: 46, hand: 0, dur: 20, onTick: () => {
       if (over) return; const el = (performance.now() - t0) / 1000;
       const lapse = el < 3.9, night = lapse ? Math.pow(Math.max(0, Math.sin(Math.PI * el / 1.3)), 6) : 0;
-      PL.setVeil(night * .85); if (v.clouds) v.clouds.speed = lapse ? 90 : 1;
+      PL.setVeil(night * (el < 1.3 ? 1 : .85)); if (v.clouds) v.clouds.speed = lapse ? 90 : 1;   // the first night goes fully dark: the year-5 house swaps in under it
       if (crickets && A.ctx) crickets.g.gain.setTargetAtTime(night * .55, A.ctx.currentTime, .06);
       if (night > .5 !== birdsLow) { birdsLow = night > .5; A.bed({ amb_birds: birdsLow ? .05 : .35, amb_wind: .14 }, .25); }
       // each night's darkest moment (el = .65, 1.95, 3.25) builds the next step
@@ -333,7 +340,7 @@ export function installStory(v) {
     // अधूरा ("unfinished") is written on the water as he says it, and the film's last frame answers it
     A.bed({ amb_river: .42, amb_wind: .12 }, 1.4); A.sfx('sfx_ripple', { gain: .45, pan: -.15, at: .9 });
     shot({ look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 34, hand: 0, dur: 8 });   // under the plate
-    if (await PL.show('hook')) { await fade(id, 0, 1200); MO.word('अधूरा', { at: 1.1, hold: 2.2 }); await say(id, 'hook'); await wait(id, 300); black(true); PL.hide(0); A.bed({}, .7); await wait(id, 700); }
+    if (await PL.show('hook')) { await fade(id, 0, 1200); MO.word('अधूरा', { at: 1.1, hold: 2.2 }); await say(id, 'hook'); await wait(id, 300); black(true); hidePlate(0); A.bed({}, .7); await wait(id, 700); }
     // ============ COLD OPEN, as a montage: the village waking in seven quick cuts, sound ahead of every picture,
     // whip-pans where the camera would swing (a blur streak and a breath of air; the cut lands at its peak)
     const whip = (dir, cut) => { A.sfx('sfx_whoosh', { gain: .14, rate: 1.3, pan: dir * .3 }); return race(id, MO.whip(dir, cut)); };
@@ -342,6 +349,7 @@ export function installStory(v) {
     await wait(id, PACE.black);
     // 1 · the kettle on the chai stall's stove (pre-rendered insert; the live stall if the video isn't there)
     A.sfx('sfx_kettle', { gain: .7, fadeIn: .3 });
+    setTimeout(() => makePoster().catch(() => {}), 900);   // its big Hindi text takes a moment to draw: do it under the video, not when it's needed
     if (!await insert(id, 'kettle', PACE.kettle)) {
       const c = V?.prop('chai_stall')[0];
       if (c) { shot({ look: 'dawn', stop: 'street', p: [c.xb + 1.6, c.yb + .9, 1.25], t: [c.xb + .2, c.yb - .2, 1.05], fov: 30, hand: .35, dur: 4, focus: [c.xb + .3, c.yb - .2, 1.1], ap: 1.1 }); black(false); await wait(id, PACE.kettle); }
@@ -393,7 +401,7 @@ export function installStory(v) {
     shot({ look: 'day', p: [-10.4, -52, 1.65], t: [-10.6, -30, 1.4], p2: [-10.45, -49.5, 1.65], fov: 30, hand: .5, dur: 16, focus: P.focus, ap: .45 });
     { const walking = walkTo(id, P, STREET[1], 15000), mirrored = await PL.show('mirror');
       if (mirrored) A.sfx('sfx_glass_clink', { gain: .45, pan: -.25, at: .35 });
-      await say(id, 'ravi'); if (mirrored) PL.hide(0); await walking; }
+      await say(id, 'ravi'); if (mirrored) hidePlate(0); await walking; }
     // 9 · at the kirana: the shop's credit book, and the month's balance counting down into the red
     { P.face(-14.2, -32.6); A.sfx('sfx_page', { gain: .5 });
       shot({ look: 'day', p: [-9.0, -29.6, 1.5], t: [-14.0, -32.8, 1.3], fov: 30, hand: .5, dur: 10, focus: [-14.0, -32.6, 1.3], ap: .55 });
@@ -409,7 +417,7 @@ export function installStory(v) {
     { const line = say(id, 'factory'); line.catch(() => {});
       await wait(id, PACE.phoneIn);
       if (await PL.show('phone', { fade: 250 })) { const t0 = performance.now(); A.sfx('sfx_phone', { gain: .5, at: .25 }); A.sfx('sfx_phone_tap', { gain: .4, at: 1.1 });
-        A.muffle(900, 1.2); await line; await wait(id, Math.max(800, 5200 - (performance.now() - t0))); PL.hide(300); A.muffle(20000, .3); await wait(id, 300); }
+        A.muffle(900, 1.2); await line; await wait(id, Math.max(800, 5200 - (performance.now() - t0))); hidePlate(300); A.muffle(20000, .3); await wait(id, 300); }
       else await line; }
     // 11 · the poster on the street wall
     P.stop(); A.bed({ amb_birds: .3, amb_wind: .1 }, .4); await wait(id, 200);
@@ -446,7 +454,7 @@ export function installStory(v) {
     await until(id, labReady, 90000);
     const Lb = curLab = window.__lab.story;
     Lb.place?.(-1.6, 2.4, -3.2, 2.35);
-    if (covered) PL.hide(1100); A.muffle(20000, 1.4); A.space(.55, 1.3);
+    if (covered) hidePlate(1100); A.muffle(20000, 1.4); A.space(.55, 1.3);
     A.bed({ amb_workshop: .14 }, 1.2);
     await wait(id, 1100);
     Lb.card('lathe'); await say(id, 'father'); await wait(id, 300); Lb.card(null);
@@ -458,25 +466,25 @@ export function installStory(v) {
       const rim = PL.chuckOnScreen('chuck_old');   // the new chuck lands at this size and place
       A.sfx('sfx_impact', { gain: .75 }); A.sfx('sfx_spindle', { gain: .45, at: .04 }); A.music('music_hope', { gain: .7, fade: .8 });
       await PL.show('chuck_cnc', { at: 1.7 }); if (rim) MO.ring(...rim);
-      const tf = race(id, Lb.transform()); await wait(id, 1500); PL.hide(0); await tf;
+      const tf = race(id, Lb.transform()); await wait(id, 1500); hidePlate(0); await tf;
     } else { A.music('music_hope', { gain: .7, fade: 2 }); await wait(id, 600); await race(id, Lb.transform()); }
     await wait(id, 500); A.bed({ amb_workshop: .32 }, 1.5);
     // 16 · the new lab: his face on the CNC's glass while he says what he does now
-    { const glass = await PL.show('cnc', { fade: 300 }); await say(id, 'cnc'); if (glass) { PL.hide(250); await wait(id, 250); } }
+    { const glass = await PL.show('cnc', { fade: 300 }); await say(id, 'cnc'); if (glass) { hidePlate(250); await wait(id, 250); } }
     Lb.card('cnc'); await wait(id, 1400); Lb.card(null);
     // the robot cell: the servo whirs, his eyes behind the safety goggles; he's at the cell when the plate lifts (no walk)
     A.sfx('sfx_servo', { gain: .5, pan: .3 });
-    { const gog = await PL.show('goggles', { fade: 0 }); Lb.place?.(-0.6, -1.05, -0.8, -2.45); await say(id, 'robot'); if (gog) PL.hide(0); }
+    { const gog = await PL.show('goggles', { fade: 0 }); Lb.place?.(-0.6, -1.05, -0.8, -2.45); await say(id, 'robot'); if (gog) hidePlate(0); }
     Lb.card('robot'); await wait(id, 1500); Lb.card(null);
     // the solar rig on the roof: outdoors for a moment (wind, a charger's hum); back at the EV trolley when it lifts
     { const sol = await PL.show('solar', { fade: 0 }), hum = sol ? (A.space(0, .3), A.bed({ amb_wind: .22, amb_birds: .2 }, .4), await A.sfx('sfx_electric_hum', { gain: .28, loop: true, fadeIn: .6 })) : null;
       Lb.place?.(0.9, 1.8, 0.9, 0.9);
-      await say(id, 'ev'); if (sol) { PL.hide(0); hum?.stop(.3); A.space(.55, .3); A.bed({ amb_workshop: .32 }, .4); } }
+      await say(id, 'ev'); if (sol) { hidePlate(0); hum?.stop(.3); A.space(.55, .3); A.bed({ amb_workshop: .32 }, .4); } }
     Lb.card('ev'); await wait(id, 1500); Lb.card(null);
     // then and now: the old workshop's photograph and his face on the CNC glass, split by a line that sweeps across
     if (await PL.show('thennow', { fade: 0 })) { A.sfx('sfx_whoosh', { gain: .3, pan: .3 }); await wait(id, PACE.thennow); }
     // out through the door, under black: the exit fires a metre short of the door, so wait for the exit, not the walk
-    black(true); PL.hide(0); Lb.place?.(4.4, 2.8, 5.7, 2.8); Lb.walk([[5.7, 2.8]]);
+    black(true); hidePlate(0); Lb.place?.(4.4, 2.8, 5.7, 2.8); Lb.walk([[5.7, 2.8]]);
     await until(id, () => labOut, 20000); curLab = null;
     }
 
@@ -493,7 +501,7 @@ export function installStory(v) {
     await wait(id, 500); await fade(id, 0, 1000);
     await wait(id, 2400); await say(id, 'setu');
     // his reflection in the river under the finished bridge, in the ITI's blue now; a drop breaks the surface
-    if (await PL.show('river', { fade: 500 })) { A.bed({ amb_river: .55 }, .8); A.sfx('sfx_ripple', { gain: .4, at: 1.0 }); await wait(id, PACE.river); PL.hide(600); await wait(id, 600); }
+    if (await PL.show('river', { fade: 500 })) { A.bed({ amb_river: .55 }, .8); A.sfx('sfx_ripple', { gain: .4, at: 1.0 }); await wait(id, PACE.river); hidePlate(600); await wait(id, 600); }
     }
 
     // ============ EPILOGUE: five years at Ravi's home; each year turns with a film burn, and the month's balance climbs
@@ -511,13 +519,13 @@ export function installStory(v) {
         if (up) { A.bed({ amb_fire: .58, amb_birds: .2 }, .4); A.sfx('sfx_gas_ignite', { gain: .6, at: 4.2 }); wait(id, 4500).then(() => A.bed({ amb_gas: .4, amb_birds: .2 }, .7)).catch(() => {}); }
         await wait(id, 400); await say(id, 'year1'); await wait(id, 300);
         if (await PL.show('idcard')) { up = true; A.bed({ amb_birds: .35, amb_wind: .1 }, .5); await wait(id, 2000); }
-        if (up) { PL.hide(300); A.bed({ amb_birds: .4, amb_wind: .12 }, .5); await wait(id, 300); } }
+        if (up) { hidePlate(300); A.bed({ amb_birds: .4, amb_wind: .12 }, .5); await wait(id, 300); } }
       // year 3: the page turns on the wide view; then the photo with the new motorbike, framed on the wall
       await turn('३ साल बाद', 'Year 3', 3, async () => { await E.jump(3, { side: true, dipMs: 0 });
         shot({ look: 'dawn', p: [s.wide.p[0], s.wide.p[1], 3.2], t: [s.wide.t[0], s.wide.t[1], 2.8], p2: [s.wide.p[0] + .6, s.wide.p[1] - .6, 3.4], fov: 44, hand: .3, dur: 14 }); });
       A.sfx('sfx_motorbike', { gain: .16, pan: -.3, at: .5 });
       await say(id, 'year3'); await wait(id, 500);
-      if (await PL.show('bikephoto', { fade: 300 })) { await wait(id, 2400); PL.hide(400); await wait(id, 400); }
+      if (await PL.show('bikephoto', { fade: 300 })) { await wait(id, 2400); hidePlate(400); await wait(id, 400); }
       // year 5: the time-lapse from the roof (no page: the nights passing are the turn)
       MO.burn(1.0); MO.balance(saved(5) ?? 0, { dur: 3.6 });
       await timeLapse(id);
@@ -561,7 +569,7 @@ export function installStory(v) {
     await PL.show('cnc'); await say(id, 'cnc');
     A.sfx('sfx_servo', { gain: .45, pan: .3 }); await PL.show('goggles', { at: 1 }); await wait(id, 1100);
     // the bridge goes out, and the line
-    PL.hide(0); A.bed({ amb_river: .4, amb_wind: .15 }, .3);
+    hidePlate(0); A.bed({ amb_river: .4, amb_wind: .15 }, .3);
     shot({ look: 'bridge', stop: 'piers', p: [22, 26, 2.6], t: [64, 60, 4.6], p2: [12, 14, 16], fov: 42, hand: .15, dur: 9 });
     const bd = onBeat(6.6); buildBridge(bd); A.sfxEndingIn('sfx_riser', bd, { gain: .4 }); wait(id, (bd - .5) * 1000).then(() => A.swell(1.6, .8, 2)).catch(() => {});
     { const toScr = (x, y, z) => { const p = toThree(x, y, z).clone().project(camera); return p.z > 1 ? null : [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; };
@@ -574,7 +582,7 @@ export function installStory(v) {
       await say(id, 'year1'); await PL.show('idcard', { at: 1 }); await wait(id, 1000);
       A.sfx('sfx_page', { gain: .5 }); MO.burn(1.1); await race(id, PL.pageTurn('३ साल बाद', 'Year 3', () => { E.jump(3, { side: false, ledger: false, dipMs: 0 }); return PL.show('bikephoto'); }, 400));
       A.sfx('sfx_motorbike', { gain: .18, pan: -.3 }); A.bed({ amb_birds: .35, amb_wind: .1 }, .4); await say(id, 'year3');
-      PL.hide(0); await timeLapse(id, { ledger: false }); await say(id, 'year5');
+      hidePlate(0); await timeLapse(id, { ledger: false }); await say(id, 'year5');
       await PL.show('photowall', { fade: 600, at: 4 }); await race(id, MO.payoff(PAYOFF.hi, PAYOFF.en));
     }
     endCard(); await wait(id, 1800);
