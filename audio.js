@@ -3,8 +3,18 @@
 // The village's own Sound on / off button (aaa.js) mutes this too: both read the same 'pm-setu-muted' setting.
 export function createAudio(base = new URL('./assets/story/audio/', import.meta.url).href) {
   let ctx = null, master, buses = {}, have = null;
-  const buffers = new Map(), beds = new Map();
-  let music = null, duckDepth = 0;
+  const buffers = new Map(), beds = new Map(), sends = {};
+  // a small room's impulse response: decaying stereo noise with its highs dying first (the lab, the corridor)
+  function roomIR(c, sec) {
+    const n = Math.round(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < n; i++) { const t = i / n, k = .35 + .6 * (1 - t); lp += (Math.random() * 2 - 1 - lp) * k; d[i] = lp * Math.pow(1 - t, 3.2) * (i < c.sampleRate * .012 ? i / (c.sampleRate * .012) : 1); } }
+    return b;
+  }
+  let music = null, duckDepth = 0, swellK = 1, world = null, verb = null;
+  // offline (tools/social-cut.mjs): the whole mix is scheduled on an OfflineAudioContext against the page's (virtual) clock
+  // and rendered at the end, so a frame-stepped recording gets a sample-exact soundtrack
+  const OFF = typeof window !== 'undefined' && window.__offlineAudio;
 
   const muted = () => { try { return localStorage.getItem('pm-setu-muted') === '1'; } catch (e) { return false; } };
   // only the files that exist are ever requested (sources.json), so a missing recording never shows up as a 404
@@ -12,14 +22,23 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
     .then(list => { have = new Set((Array.isArray(list) ? list : []).map(e => String(e.file || '').replace(/\.m4a$/, ''))); });
 
   function init() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return ctx; }
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = muted() ? 0 : 1;
+    if (ctx) { if (!OFF && ctx.state === 'suspended') ctx.resume().catch(() => {}); return ctx; }
+    if (OFF) {
+      ctx = new OfflineAudioContext(2, Math.ceil(OFF.seconds * 48000), 48000);
+      const t0 = performance.now(); Object.defineProperty(ctx, 'currentTime', { get: () => (performance.now() - t0) / 1000 });
+    } else ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = muted() && !OFF ? 0 : 1;
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = .02; comp.release.value = .3;
     master.connect(comp).connect(ctx.destination);
-    for (const [k, g] of [['music', .55], ['amb', .8], ['sfx', .9]]) { const b = ctx.createGain(); b.gain.value = g; b.connect(master); buses[k] = b; }
+    // the world (ambience and effects) runs through one low-pass, so a memory or a still can muffle it, and sends to a room
+    world = ctx.createBiquadFilter(); world.type = 'lowpass'; world.frequency.value = 20000; world.Q.value = .5; world.connect(master);
+    verb = ctx.createConvolver(); verb.buffer = roomIR(ctx, 1.6); const vOut = ctx.createGain(); vOut.gain.value = .9; verb.connect(vOut).connect(master);
+    for (const [k, g] of [['music', .55], ['amb', .8], ['sfx', .9], ['vo', 1]]) {
+      const b = ctx.createGain(); b.gain.value = g; b.connect(k === 'amb' || k === 'sfx' ? world : master); buses[k] = b;
+      if (k === 'amb' || k === 'sfx') { const s = ctx.createGain(); s.gain.value = 0; b.connect(s).connect(verb); sends[k] = s; }
+    }
     // follow the mute button (it lives in aaa.js and only writes localStorage)
-    setInterval(() => { const m = muted() ? 0 : 1; if (Math.abs(master.gain.value - m) > .01) master.gain.setTargetAtTime(m, ctx.currentTime, .15); }, 400);
+    if (!OFF) setInterval(() => { const m = muted() ? 0 : 1; if (Math.abs(master.gain.value - m) > .01) master.gain.setTargetAtTime(m, ctx.currentTime, .15); }, 400);
     return ctx;
   }
   async function load(name) {
@@ -48,8 +67,33 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
 
   // one-shot effect; returns its voice (or null if that recording isn't there)
   // some recordings came in quieter than the rest (spiky sources kept clean rather than limited): bring them up to match
-  const TRIM = { sfx_handpump: 2.6, sfx_pen: 2.0, sfx_coins: 2.0, sfx_footsteps: 3.0, sfx_shutter: 1.35, sfx_page: 1.35 };
+  const TRIM = { sfx_handpump: 2.6, sfx_pen: 2.0, sfx_coins: 2.0, sfx_footsteps: 3.0, sfx_shutter: 1.35, sfx_page: 1.35,
+    sfx_gas_ignite: 1.4, sfx_paper_slide: 1.6, sfx_ripple: 1.5, sfx_trowel_hammer: 1.3, sfx_glass_clink: 1.3 };
   async function sfx(name, opts = {}) { const b = await load(name); return b ? voice(b, { bus: 'sfx', ...opts, gain: (opts.gain ?? 1) * (TRIM[name] || 1) }) : null; }
+
+  // any file by URL (the voice-over, when the mix is rendered offline)
+  const urlBufs = new Map();
+  async function playUrl(url, opts = {}) {
+    if (!urlBufs.has(url)) urlBufs.set(url, fetch(url).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && init().decodeAudioData(b)).catch(() => null));
+    const b = await urlBufs.get(url); return b ? voice(b, { bus: 'vo', ...opts }) : null;
+  }
+  // an effect timed to END a given number of seconds from now (a riser that resolves on the stamp)
+  async function sfxEndingIn(name, sec, opts = {}) { const b = await load(name); if (!b) return null; return sfx(name, { ...opts, at: Math.max(0, sec - b.duration / (opts.rate || 1)) }); }
+  // the space the world sounds in: 0 dry (outdoors) .. 1 a hard room; and how muffled it is (Hz of the low-pass)
+  function space(wet = 0, sec = 1) { if (!init()) return; const n = ctx.currentTime; for (const k in sends) sends[k].gain.setTargetAtTime(wet * (k === 'sfx' ? .5 : .3), n, sec / 3); }
+  function muffle(hz = 20000, sec = 1) { init(); world.frequency.cancelScheduledValues(ctx.currentTime); world.frequency.setValueAtTime(world.frequency.value, ctx.currentTime); world.frequency.exponentialRampToValueAtTime(Math.max(80, hz), ctx.currentTime + Math.max(.02, sec)); }
+  // the music steps up for a moment (the stamp, the last span of the bridge) and settles back
+  function swell(k = 1.5, sec = 1.5, hold = 2) { swellK = k; applyDuck(sec); setTimeout(() => { swellK = 1; applyDuck(sec * 1.6); }, (sec + hold) * 1000); }
+  // offline only: render everything scheduled so far, as a 16-bit stereo WAV
+  async function render() {
+    if (!OFF || !ctx) return null; const b = await ctx.startRendering(), n = b.length, out = new DataView(new ArrayBuffer(44 + n * 4));
+    const w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true);
+    out.setUint32(24, b.sampleRate, true); out.setUint32(28, b.sampleRate * 4, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 4, true);
+    const L = b.getChannelData(0), R = b.getChannelData(1);
+    for (let i = 0; i < n; i++) { out.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i])) * 32767, true); out.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i])) * 32767, true); }
+    return out.buffer;
+  }
 
   // the ambience bed: { amb_birds: .6, amb_river: .3 } – every loop not named fades out, named ones fade to their level.
   // Call it a beat BEFORE a picture cut and the sound leads the picture (a J-cut).
@@ -72,10 +116,10 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
     music = voice(b, { bus: 'music', gain, fadeIn: fade, offset, loop }); music.name = name; music.level = gain; applyDuck(); return music;
   }
   // under a voice line or subtitle the music steps back
-  function applyDuck() { if (!ctx) return; buses.music.gain.setTargetAtTime(.55 * (1 - .55 * duckDepth), ctx.currentTime, .25); }
+  function applyDuck(sec = .75) { if (!ctx) return; buses.music.gain.setTargetAtTime(.55 * swellK * (1 - .55 * duckDepth), ctx.currentTime, sec / 3); }
   function duck(on) { duckDepth = on ? 1 : 0; applyDuck(); }
 
-  function stopAll(sec = .6) { if (!ctx) return; for (const v of beds.values()) v.stop(sec); beds.clear(); if (music) { music.stop(sec); music = null; } }
+  function stopAll(sec = .6) { if (!ctx) return; for (const v of beds.values()) v.stop(sec); beds.clear(); if (music) { music.stop(sec); music = null; } space(0, .3); muffle(20000, .3); swellK = 1; applyDuck(); }
 
-  return { init, load, preload, sfx, bed, music: playMusic, duck, stopAll, ready: manifest, has: n => !!have?.has(n), get ctx() { return ctx; } };
+  return { init, load, preload, sfx, sfxEndingIn, playUrl, bed, music: playMusic, duck, space, muffle, swell, render, offline: !!OFF, stopAll, ready: manifest, has: n => !!have?.has(n), get ctx() { return ctx; } };
 }

@@ -672,6 +672,114 @@ sfx_train.m4a  (3.88 s)
   Source:  https://bigsoundbank.com/train-horn-3-s2847.html
   Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
 
+sfx_glass_clink.m4a  (2.5 s)
+  Title:   Chai glass: spoon stirring, two glasses clinking
+  Author:  made for this project
+  Source:  synthesised (modal synthesis in Python, finished with FFmpeg)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+amb_fire.m4a  (16.0 s)
+  Title:   Fireplace Sound loop (+ Fire Crackling)
+  Author:  PagDev; AntumDeluge
+  Source:  https://opengameart.org/content/fireplace-sound-loop ; https://opengameart.org/content/fire-crackling
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_gas_ignite.m4a  (3.16 s)
+  Title:   Gas burner ignition: click, click, whoomph, hiss
+  Author:  StarNinjas; qubodup; made for this project
+  Source:  https://opengameart.org/content/10-clicks-and-switches ; https://opengameart.org/content/flare-ignition
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+amb_gas.m4a  (10.0 s)
+  Title:   Gas burner hiss
+  Author:  made for this project
+  Source:  synthesised with FFmpeg (anoisesrc)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_paper_slide.m4a  (0.77 s)
+  Title:   Paper sound 3 + Paper sound 1 (Various Paper Sound Effects)
+  Author:  Luckius
+  Source:  https://opengameart.org/content/various-paper-sound-effects
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+amb_crickets.m4a  (10.25 s)
+  Title:   Crickets Ambient Noise - loopable
+  Author:  Wolfgang_
+  Source:  https://opengameart.org/content/crickets-ambient-noise-loopable
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_impact.m4a  (2.94 s)
+  Title:   Low boom with a metal transient
+  Author:  made for this project; bart
+  Source:  synthesised (Python) + "clink thud" from https://opengameart.org/content/68-workshop-sounds
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_whoosh.m4a  (1.45 s)
+  Title:   Air whoosh
+  Author:  pyranostudios
+  Source:  https://opengameart.org/content/air-whoosh
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_riser.m4a  (4.86 s)
+  Title:   Tonal swell (open D)
+  Author:  made for this project
+  Source:  synthesised (additive synthesis in Python, FFmpeg echo)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_servo.m4a  (2.07 s)
+  Title:   Robot joint servo move
+  Author:  made for this project
+  Source:  synthesised (Python, FFmpeg echo)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_spindle.m4a  (3.38 s)
+  Title:   CNC spindle spin-up
+  Author:  made for this project
+  Source:  synthesised (Python, FFmpeg echo)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_ripple.m4a  (2.14 s)
+  Title:   Drips into water (Dripping water loop)
+  Author:  qubodup
+  Source:  https://opengameart.org/content/dripping-water-loop
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_trowel_hammer.m4a  (3.19 s)
+  Title:   Workshop scrape 5 + dull hammering (68 Workshop Sounds)
+  Author:  bart
+  Source:  https://opengameart.org/content/68-workshop-sounds
+  Licence: CC0 1.0 Universal (OpenGameArt.org)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_electric_hum.m4a  (4.0 s)
+  Title:   Mains hum and charger buzz
+  Author:  made for this project
+  Source:  synthesised (Python)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_phone_tap.m4a  (0.25 s)
+  Title:   Screen tap
+  Author:  made for this project
+  Source:  synthesised (Python)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_stamp.m4a  (0.6 s)
+  Title:   Rubber stamp thud
+  Author:  made for this project
+  Source:  synthesised with FFmpeg (aevalsrc)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_iti_bell.m4a  (3.2 s)
+  Title:   ITI bell
+  Author:  made for this project
+  Source:  synthesised with FFmpeg (aevalsrc)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_phone.m4a  (0.15 s)
+  Title:   Phone notification buzz
+  Author:  made for this project
+  Source:  synthesised with FFmpeg (aevalsrc)
+  Licence: Made for this project, no third-party material; dedicated to the public domain under CC0 1.0  <https://creativecommons.org/publicdomain/zero/1.0/>
+
 Additional sounds: Joseph SARDIN - BigSoundBank.com (CC0).
 
 ---------------------------------------------------------------- village life, Ravi's home, film (December 2026)
@@ -708,3 +816,9 @@ people, hands or brands in them. The motorbike's tank decal was painted out by h
 lettering shows. All words seen on the plates (the job post, the admission form and stamp, the ID card) are drawn in code.
 Synthesised effects (assets/story/audio): sfx_stamp, sfx_iti_bell and sfx_phone were made for this project with FFmpeg's
 aevalsrc tone generator; no recordings are used.
+Two more plates (goggles, solar) were generated with Google Gemini from the same reference sheet (originals in
+source/life/ravi/gemini); the generator's corner mark was cropped off in the web copies.
+Depth maps (assets/story/plates/*_depth.webp, used by platedepth.js for the 2.5D camera moves) were estimated offline with
+Depth Anything V2 Small (Apache-2.0; Yang et al., TikTok/HKU) run through transformers.js (Apache-2.0, Hugging Face);
+neither is shipped to the browser.
+The 9:16 social cut is recorded by tools/social-cut.mjs (playwright-core, Apache-2.0; FFmpeg as an external program).

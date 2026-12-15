@@ -198,5 +198,185 @@
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "duration_s": 3.88,
     "notes": "Very big modern train horn recorded about 150 m away with its natural tail; 6 kHz low-pass. European horn, not an Indian Railways horn."
+  },
+  {
+    "file": "sfx_glass_clink.m4a",
+    "title": "Chai glass: spoon stirring, two glasses clinking",
+    "author": "made for this project",
+    "source_page": "synthesised (modal synthesis in Python, finished with FFmpeg)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 2.5,
+    "notes": "A spoon catching the rim of a small thick glass five times as it stirs, faint liquid swish, then two glasses touching. Inharmonic glass partials (about 2.1-2.5 kHz fundamentals)."
+  },
+  {
+    "file": "amb_fire.m4a",
+    "title": "Fireplace Sound loop (+ Fire Crackling)",
+    "author": "PagDev; AntumDeluge",
+    "source_page": "https://opengameart.org/content/fireplace-sound-loop ; https://opengameart.org/content/fire-crackling",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 16.0,
+    "notes": "17.5 s of PagDev's fireplace loop (50 Hz high-pass, light denoise) with AntumDeluge's crackle recording laid in three times (700 Hz high-pass); gently compressed; 16 s seamless loop (1.5 s equal-power crossfade, 10 ms seam fades)."
+  },
+  {
+    "file": "sfx_gas_ignite.m4a",
+    "title": "Gas burner ignition: click, click, whoomph, hiss",
+    "author": "StarNinjas; qubodup; made for this project",
+    "source_page": "https://opengameart.org/content/10-clicks-and-switches ; https://opengameart.org/content/flare-ignition",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 3.16,
+    "notes": "Two igniter clicks (click.4 of StarNinjas' \"10 Clicks and Switches\", 900 Hz high-pass), qubodup's \"Flare ignition\" low-passed at 3.8 kHz as the whoomph, then the synthesised burner hiss (amb_gas) settling in and fading."
+  },
+  {
+    "file": "amb_gas.m4a",
+    "title": "Gas burner hiss",
+    "author": "made for this project",
+    "source_page": "synthesised with FFmpeg (anoisesrc)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 10.0,
+    "notes": "Pink-noise roar (350 Hz-5.2 kHz, presence at 1.1 kHz) over a low brown-noise rumble, with a gentle 7 and 11 Hz flame flutter; 10 s seamless loop."
+  },
+  {
+    "file": "sfx_paper_slide.m4a",
+    "title": "Paper sound 3 + Paper sound 1 (Various Paper Sound Effects)",
+    "author": "Luckius",
+    "source_page": "https://opengameart.org/content/various-paper-sound-effects",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 0.77,
+    "notes": "A sheet/photo sliding over paper and landing: two short paper sounds, denoised, high-passed."
+  },
+  {
+    "file": "amb_crickets.m4a",
+    "title": "Crickets Ambient Noise - loopable",
+    "author": "Wolfgang_",
+    "source_page": "https://opengameart.org/content/crickets-ambient-noise-loopable",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 10.25,
+    "notes": "Night crickets; 300 Hz high-pass, mono, 10.25 s seamless loop (1.2 s crossfade)."
+  },
+  {
+    "file": "sfx_impact.m4a",
+    "title": "Low boom with a metal transient",
+    "author": "made for this project; bart",
+    "source_page": "synthesised (Python) + \"clink thud\" from https://opengameart.org/content/68-workshop-sounds",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 2.94,
+    "notes": "A deep hit: sine falling from 60 to 32 Hz with harmonics and a low-passed noise thump, a quiet band-passed metal clink on the attack, short echo tail. Sub-heavy: loudness meters under-read it."
+  },
+  {
+    "file": "sfx_whoosh.m4a",
+    "title": "Air whoosh",
+    "author": "pyranostudios",
+    "source_page": "https://opengameart.org/content/air-whoosh",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 1.45,
+    "notes": "One pass cut from the five in the source, slowed to 0.78x, 6.5 kHz low-pass: soft and airy."
+  },
+  {
+    "file": "sfx_riser.m4a",
+    "title": "Tonal swell (open D)",
+    "author": "made for this project",
+    "source_page": "synthesised (additive synthesis in Python, FFmpeg echo)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 4.86,
+    "notes": "A soft pad on D and A (no third, so it sits under either music cue) swelling over 3.1 s with a little air, then a bright bloom (D5, A5, D6) that resolves and decays; 4.9 s."
+  },
+  {
+    "file": "sfx_servo.m4a",
+    "title": "Robot joint servo move",
+    "author": "made for this project",
+    "source_page": "synthesised (Python, FFmpeg echo)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 2.07,
+    "notes": "Motor whine with odd harmonics and gear-mesh grit following an accelerate, cruise, decelerate profile (90 to 510 Hz), a small brake tick at the end; 2.1 s."
+  },
+  {
+    "file": "sfx_spindle.m4a",
+    "title": "CNC spindle spin-up",
+    "author": "made for this project",
+    "source_page": "synthesised (Python, FFmpeg echo)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 3.38,
+    "notes": "Rotation rising from 40 to 300 Hz with a 6x whine (to about 1.8 kHz) and air noise, then a steady run; 3.4 s with a fade at the end."
+  },
+  {
+    "file": "sfx_ripple.m4a",
+    "title": "Drips into water (Dripping water loop)",
+    "author": "qubodup",
+    "source_page": "https://opengameart.org/content/dripping-water-loop",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 2.14,
+    "notes": "Three drips cut from the loop (the second and third quieter), denoised, with a short echo for the water's space; 2.1 s."
+  },
+  {
+    "file": "sfx_trowel_hammer.m4a",
+    "title": "Workshop scrape 5 + dull hammering (68 Workshop Sounds)",
+    "author": "bart",
+    "source_page": "https://opengameart.org/content/68-workshop-sounds",
+    "licence": "CC0 1.0 Universal (OpenGameArt.org)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 3.19,
+    "notes": "Two trowel-like scrape strokes, three dull hammer taps, one more tap; denoised; 3.2 s. Meant to be played fast in the time-lapse."
+  },
+  {
+    "file": "sfx_electric_hum.m4a",
+    "title": "Mains hum and charger buzz",
+    "author": "made for this project",
+    "source_page": "synthesised (Python)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 4.0,
+    "notes": "50 Hz mains hum with harmonics (100 Hz strongest, a slow 100.25 Hz beat) and slight saturation; exactly periodic, 4 s loop."
+  },
+  {
+    "file": "sfx_phone_tap.m4a",
+    "title": "Screen tap",
+    "author": "made for this project",
+    "source_page": "synthesised (Python)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 0.25,
+    "notes": "A soft band-passed tick (about 3 kHz) with a small 165 Hz haptic thump; 0.25 s."
+  },
+  {
+    "file": "sfx_stamp.m4a",
+    "title": "Rubber stamp thud",
+    "author": "made for this project",
+    "source_page": "synthesised with FFmpeg (aevalsrc)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 0.6,
+    "notes": "The admission form's stamp. Synthesised for this project (December 2026)."
+  },
+  {
+    "file": "sfx_iti_bell.m4a",
+    "title": "ITI bell",
+    "author": "made for this project",
+    "source_page": "synthesised with FFmpeg (aevalsrc)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 3.2,
+    "notes": "A school/institute hand bell, synthesised for this project (December 2026)."
+  },
+  {
+    "file": "sfx_phone.m4a",
+    "title": "Phone notification buzz",
+    "author": "made for this project",
+    "source_page": "synthesised with FFmpeg (aevalsrc)",
+    "licence": "Made for this project, no third-party material; dedicated to the public domain under CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 0.15,
+    "notes": "A short phone vibration/notification, synthesised for this project (December 2026); no real phone sound."
   }
 ]

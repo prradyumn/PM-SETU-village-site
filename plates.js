@@ -3,6 +3,7 @@
 // and below the letterbox. Only Ravi appears, and his face only inside something (a mirror, water, glass, a photo).
 // Everything moves the way a camera on a slider would see it: a slow push or drift, never limbs. Lettering is drawn here,
 // so no generated text appears. Images: assets/story/plates/*.webp (generated for this project, see CREDITS.txt).
+import { createDepth } from './platedepth.js';
 const DEV = "'Noto Sans Devanagari','Kohinoor Devanagari','Mukta',system-ui,sans-serif";
 const ease = t => t * t * (3 - 2 * t), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k;
 
@@ -22,6 +23,8 @@ export function createPlates(st, base) {
   const page = document.createElement('div'); page.className = 'st-page'; page.innerHTML = '<i></i>';
   const fadeEl = st.querySelector('.st-fade'); st.insertBefore(cv, fadeEl); st.insertBefore(veil, fadeEl); st.insertBefore(page, fadeEl);
   const g = cv.getContext('2d');
+  const D = createDepth();   // 2.5D: a still with its depth map (<name>_depth.webp) slides like a camera on a slider
+  const port = (W, H) => W < H;   // the 9:16 social cut
 
   // ---------------------------------------------------------------- images
   const cache = {};
@@ -33,6 +36,8 @@ export function createPlates(st, base) {
     return { x: Math.min(0, Math.max(W - w, x)), y: Math.min(0, Math.max(H - h, y)), w, h, k };
   }
   const draw = (img, r) => g.drawImage(img, r.x, r.y, r.w, r.h);
+  // a still drawn with its depth when there is one: cam = { x, y, focus } (see platedepth.js)
+  const dd = (I, n, r, cam) => { const d = I[n + '_depth']; if (d && D.ok) D.draw(g, I[n], d, r, cam, cv.width, cv.height); else draw(I[n], r); };
 
   // grain and vignette, so the plates sit with the graded film around them
   const grain = document.createElement('canvas'); grain.width = grain.height = 256;
@@ -82,7 +87,7 @@ export function createPlates(st, base) {
     mirror: { imgs: ['mirror'], draw(t, W, H, I) {
       const img = I.mirror;
       g.save(); g.filter = 'blur(22px) brightness(.72) saturate(.9)'; draw(img, cover(img, W, H, { s: 2.3, fx: .14, fy: .45, ox: -t * .006 })); g.restore();
-      const mh = H * .74, mw = mh * .8, cx = W * (.52 - t * .004), cy = H * .5 + Math.sin(t * .9) * H * .003, rot = Math.sin(t * .7) * .012;
+      const mh = Math.min(H * .74, W * .9 / .8), mw = mh * .8, cx = W * (.52 - t * .004), cy = H * .5 + Math.sin(t * .9) * H * .003, rot = Math.sin(t * .7) * .012;
       g.save(); g.translate(cx, cy); g.rotate(rot);
       g.strokeStyle = '#3b3f44'; g.lineWidth = H * .006; g.beginPath(); g.moveTo(0, -mh / 2); g.lineTo(0, -mh / 2 - H * .3); g.stroke();   // its wire up to the stall's beam
       g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = H * .04; g.shadowOffsetY = H * .012;
@@ -97,24 +102,24 @@ export function createPlates(st, base) {
       g.restore();
     } },
     // after the factory line: his phone's screen, close: a job post; it times out and the dark glass shows his face
-    phone: { imgs: ['phone_reflection'], draw(t, W, H, I) {
+    phone: { imgs: ['phone_reflection'], depth: ['phone_reflection'], draw(t, W, H, I) {
       const on = 1 - ease(clamp((t - 3.0) / 1.0));
-      if (on < 1) { g.save(); g.filter = `brightness(${lerp(.62, .5, clamp((t - 3) / 3))})`; draw(I.phone_reflection, cover(I.phone_reflection, W, H, { s: 1.05 + t * .008, fy: .42 })); g.restore(); }
+      if (on < 1) { g.save(); g.filter = `brightness(${lerp(.62, .5, clamp((t - 3) / 3))})`; dd(I, 'phone_reflection', cover(I.phone_reflection, W, H, { s: 1.05 + t * .008, fy: .42 }), { x: .005 * Math.sin(t * .7), y: 0, focus: .5 }); g.restore(); }
       if (on <= 0) return;
       g.save(); g.globalAlpha = on; g.translate(W / 2, H / 2); g.rotate(-.05); g.scale(1 + t * .015, 1 + t * .015);
-      const sw = W * 1.15, sh = H * 1.25, u = H / 40; g.fillStyle = '#f4f1ea'; g.fillRect(-sw / 2, -sh / 2, sw, sh);
-      g.fillStyle = '#1f5a3a'; g.fillRect(-sw / 2, -sh / 2, sw, H * .24); text('रोज़गार सूचना', -W * .3, -H * .33, u * 2.2, '#fff');
-      text('भर्ती चालू', -W * .3, -H * .1, u * 3.6, '#b4430f');
-      text('सीएनसी ऑपरेटर  ·  रोबोट टेक्नीशियन', -W * .3, H * .04, u * 2.3, '#222');
-      text('आईटीआई प्रमाण पत्र ज़रूरी', -W * .3, H * .15, u * 1.8, '#555', { w: 500 });
-      g.fillStyle = '#ff7a1a'; g.fillRect(-W * .3, H * .22, W * .3, H * .1); text('आवेदन करें', -W * .15, H * .29, u * 2, '#140c04', { a: 'center' });
+      const X = Math.min(W * (port(W, H) ? 1.35 : 1), H * 1.78), Y = Math.min(H, X / 1.78) , sw = W * 1.15, sh = H * 1.25, u = Y / 40; g.fillStyle = '#f4f1ea'; g.fillRect(-sw / 2, -sh / 2, sw, sh);
+      g.fillStyle = '#1f5a3a'; g.fillRect(-sw / 2, -sh / 2, sw, Y * .24 + (H - Y) / 2); text('रोज़गार सूचना', -X * .3, -Y * .33, u * 2.2, '#fff');
+      text('भर्ती चालू', -X * .3, -Y * .1, u * 3.6, '#b4430f');
+      text('सीएनसी ऑपरेटर  ·  रोबोट टेक्नीशियन', -X * .3, Y * .04, u * 2.3, '#222');
+      text('आईटीआई प्रमाण पत्र ज़रूरी', -X * .3, Y * .15, u * 1.8, '#555', { w: 500 });
+      g.fillStyle = '#ff7a1a'; g.fillRect(-X * .3, Y * .22, X * .3, Y * .1); text('आवेदन करें', -X * .15, Y * .29, u * 2, '#140c04', { a: 'center' });
       g.globalAlpha = on * .12; for (let x = -sw / 2; x < sw / 2; x += 3) { g.fillStyle = x % 9 < 3 ? '#f00' : x % 9 < 6 ? '#0f0' : '#00f'; g.fillRect(x, -sh / 2, 1, sh); }   // the screen's sub-pixels, this close
       g.restore();
     } },
     // the admission form: his passport photo lands in its box, then the stamp
     form: { imgs: ['desk', 'passport'], draw(t, W, H, I, S) {
       draw(I.desk, cover(I.desk, W, H, { s: 1.05 + t * .012 }));
-      const fw = Math.min(W * .42, H * .68 * .72), fh = fw / .72, fx = W / 2 - fw / 2 + W * .02, fy = H / 2 - fh * .5, u = fw / 100;   // sized to sit inside the letterbox
+      const fw = Math.min(W * (port(W, H) ? .86 : .42), H * .68 * .72), fh = fw / .72, fx = W / 2 - fw / 2 + W * .02, fy = H / 2 - fh * .5, u = fw / 100;   // sized to sit inside the letterbox
       g.save(); g.translate(W / 2, H / 2); g.rotate(-.035); g.translate(-W / 2, -H / 2);
       g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = u * 4; g.shadowOffsetY = u * 1.2; g.fillStyle = '#f3ecdc'; g.fillRect(fx, fy, fw, fh); g.shadowColor = 'transparent';
       text('औद्योगिक प्रशिक्षण संस्थान', fx + fw / 2, fy + u * 9, u * 5.4, '#24315e', { a: 'center' });
@@ -138,10 +143,10 @@ export function createPlates(st, base) {
       g.restore();
     } },
     // into the photo: a framed photograph of the old workshop on the corridor wall; the camera pushes into it, then the lab
-    archive: { imgs: ['archive'], draw(t, W, H, I) {
+    archive: { imgs: ['archive'], depth: ['archive'], draw(t, W, H, I) {
       const A = PLATES.archive.photo, k = ease(clamp(t / 4.2));
       g.save(); g.filter = `sepia(${lerp(.15, .65, k)})`;
-      draw(I.archive, cover(I.archive, W, H, { s: lerp(1.02, A.fill, k), fx: A.cx, fy: A.cy })); g.restore();
+      dd(I, 'archive', cover(I.archive, W, H, { s: lerp(1.02, A.fill, k), fx: A.cx, fy: A.cy }), { x: lerp(.006, -.004, k), y: 0, focus: .6 }); g.restore();
     } },
     // the match cut: the old lathe's chuck turning, then the CNC's at the same size, place and speed
     chuck_old: { imgs: ['chuck_old'], draw(t, W, H, I, S) { chuck(I.chuck_old, PLATES.chuck_old.c, t, W, H, S, 5.2); } },
@@ -154,10 +159,10 @@ export function createPlates(st, base) {
       g.save(); g.globalCompositeOperation = 'screen'; g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
     } },
     // smoke to flame: Ma's chulha smokes until the frame is grey, and it clears on the new gas stove
-    hearth: { imgs: ['chulha', 'gas'], draw(t, W, H, I, S) {
+    hearth: { imgs: ['chulha', 'gas'], depth: ['chulha', 'gas'], draw(t, W, H, I, S) {
       const swap = S.swap ?? 2.6, k = ease(clamp((t - swap) / 1.2));
-      if (k < 1) { g.save(); g.globalAlpha = 1; g.filter = `brightness(${1 + .06 * Math.sin(t * 9) + .04 * Math.sin(t * 23)})`; draw(I.chulha, cover(I.chulha, W, H, { s: 1.05 + t * .01 })); g.restore(); }
-      if (k > 0) { g.save(); g.globalAlpha = k; g.filter = `brightness(${1 + .03 * Math.sin(t * 17)})`; draw(I.gas, cover(I.gas, W, H, { s: 1.08 - (t - swap) * .006 })); g.restore(); }
+      if (k < 1) { g.save(); g.globalAlpha = 1; g.filter = `brightness(${1 + .06 * Math.sin(t * 9) + .04 * Math.sin(t * 23)})`; dd(I, 'chulha', cover(I.chulha, W, H, { s: 1.05 + t * .01 }), { x: .014 * Math.sin(t * .55), y: .003 * Math.sin(t * .4), focus: .45 }); g.restore(); }
+      if (k > 0) { g.save(); g.globalAlpha = k; g.filter = `brightness(${1 + .03 * Math.sin(t * 17)})`; dd(I, 'gas', cover(I.gas, W, H, { s: 1.08 - (t - swap) * .006 }), { x: -.012 + .006 * (t - swap), y: 0, focus: .45 }); g.restore(); }
       // the smoke: out of the chulha's mouth and up round the pot, thickening towards the swap and thinning after it
       const dens = tt => tt < swap ? .3 + .7 * ease(clamp((tt - .6) / (swap - .6))) : Math.max(0, 1 - (tt - swap) / 1.6);
       const step = (tt, dt) => {
@@ -171,9 +176,10 @@ export function createPlates(st, base) {
       if (t < swap + 1.2) { g.save(); g.globalAlpha = .75 * Math.exp(-Math.pow((t - swap) / .55, 2)); g.fillStyle = '#d9d4cc'; g.fillRect(0, 0, W, H); g.restore(); }
     } },
     // year 1: the apprenticeship card on its lanyard, hanging from a nail at home
-    idcard: { imgs: ['idcard_wall', 'apprentice'], draw(t, W, H, I) {
-      const C = PLATES.idcard.card, r = cover(I.idcard_wall, W, H, { s: 1.04 + t * .01, fx: C.nx, fy: C.ny + .2 }); draw(I.idcard_wall, r);
-      const nx = r.x + C.nx * r.w, ny = r.y + C.ny * r.h, ch = C.h * r.h, cw = ch * C.aspect, drop = C.drop * r.h, u = cw / 100;
+    idcard: { imgs: ['idcard_wall', 'apprentice'], depth: ['idcard_wall'], draw(t, W, H, I) {
+      const C = PLATES.idcard.card, r = cover(I.idcard_wall, W, H, { s: 1.04 + t * .01, fx: C.nx, fy: C.ny + .2 }), cx = .006 - t * .0025;
+      dd(I, 'idcard_wall', r, { x: cx, y: 0, focus: .4 });
+      const nx = r.x + C.nx * r.w + cx * W * (.9 - .4), ny = r.y + C.ny * r.h, ch = C.h * r.h, cw = ch * C.aspect, drop = C.drop * r.h, u = cw / 100;
       const sw = Math.sin(t * 1.3) * .012 * Math.exp(-t * .25) + .004;   // still settling from being hung up
       g.save(); g.translate(nx, ny); g.rotate(sw);
       g.shadowColor = 'rgba(40,25,10,.45)'; g.shadowBlur = u * 6; g.shadowOffsetX = u * 5; g.shadowOffsetY = u * 4;   // the window is to the left
@@ -193,14 +199,31 @@ export function createPlates(st, base) {
     } },
     // year 3: the photo with the new motorbike, garlanded, framed on the wall; the light moves across its glass
     bikephoto: { imgs: ['photowall', 'ravi_bike'], draw(t, W, H, I) {
-      g.save(); g.filter = 'blur(16px) brightness(.8)'; draw(I.photowall, cover(I.photowall, W, H, { s: 1.6, fy: .2 })); g.restore();
-      frame(I.ravi_bike, W / 2, H * .5, Math.min(W * .4, H * .72 * 1.5), 1.5, t, .01, H);
+      g.save(); g.filter = 'blur(16px) brightness(.8)'; draw(I.photowall, cover(I.photowall, W, H, port(W, H) ? { s: 2.8, fx: .55, fy: .05 } : { s: 1.6, fy: .2 })); g.restore();   // the bare wall above the prints
+      frame(I.ravi_bike, W / 2, H * .5, Math.min(W * (port(W, H) ? .86 : .4), H * .72 * 1.5), 1.5, t, .01, H);
     } },
     // the ending: his photos on the ledge at home, the camera tracking along them; morning light through the window bars
-    photowall: { imgs: ['photowall'], draw(t, W, H, I) {
-      const k = ease(clamp(t / 10));
-      draw(I.photowall, cover(I.photowall, W, H, { s: lerp(1.42, 1.12, k), fx: lerp(.32, .62, k), fy: .52 }));
+    photowall: { imgs: ['photowall'], depth: ['photowall'], draw(t, W, H, I, S) {
+      const k = ease(clamp(t / 10)), r = S.r = cover(I.photowall, W, H, port(W, H) ? { s: lerp(1.3, 1.05, k), fx: lerp(.3, .75, k), fy: .55 } : { s: lerp(1.42, 1.12, k), fx: lerp(.32, .62, k), fy: .52 });
+      dd(I, 'photowall', r, { x: lerp(.011, -.009, k) + .002 * Math.sin(t * .5), y: 0, focus: .3 });
       g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = .1 + .04 * Math.sin(t * .6); g.fillStyle = '#ffd9a0'; g.fillRect(0, 0, W, H); g.restore();
+    } },
+  });
+  Object.assign(PLATES, {
+    // "learn to run a robot": his eyes behind clear safety goggles, the robot arm working out of focus behind him
+    goggles: { imgs: ['goggles'], depth: ['goggles'], draw(t, W, H, I) {
+      const r = cover(I.goggles, W, H, { s: 1.07 + t * .012, fx: .6, fy: .42 }); dd(I, 'goggles', r, { x: .009 - t * .003, y: 0, focus: .8 });
+      const L = PLATES.goggles.lens, lx = r.x + L.x0 * r.w, ly = r.y + L.y0 * r.h, lw = (L.x1 - L.x0) * r.w, lh = (L.y1 - L.y0) * r.h, sx = lx + ((t * .35) % 1.6 - .3) * lw;
+      g.save(); g.beginPath(); g.ellipse(lx + lw / 2, ly + lh / 2, lw / 2, lh / 2, 0, 0, Math.PI * 2); g.clip();   // a glint crossing the lens
+      const gr = g.createLinearGradient(sx - lw * .18, ly, sx + lw * .18, ly + lh); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, 'rgba(240,248,255,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.globalCompositeOperation = 'screen'; g.fillStyle = gr; g.fillRect(lx, ly, lw, lh); g.restore();
+    } },
+    // "electric vehicles, solar": his reflection in a solar panel's glass, the low sun sliding across the cells
+    solar: { imgs: ['solar'], depth: ['solar'], draw(t, W, H, I) {
+      const r = cover(I.solar, W, H, { s: 1.05 + t * .01, fx: .52, fy: .45 }); dd(I, 'solar', r, { x: -.008 + t * .003, y: 0, focus: .5 });
+      const sx = ((t * .16) % 1.5 - .25) * W, gr = g.createLinearGradient(sx - W * .2, H * .45, sx + W * .2, H);
+      gr.addColorStop(0, 'rgba(255,230,190,0)'); gr.addColorStop(.5, 'rgba(255,226,180,.16)'); gr.addColorStop(1, 'rgba(255,230,190,0)');
+      g.save(); g.globalCompositeOperation = 'screen'; g.fillStyle = gr; g.fillRect(0, r.y + r.h * .42, W, H); g.restore();
     } },
   });
   // where things are in each image (fractions of the image), set after looking at the generated art
@@ -209,6 +232,8 @@ export function createPlates(st, base) {
   PLATES.chuck_old.c = { cx: .5, cy: .456, r: .382, s: 1 };         // its face, rim to rim
   PLATES.chuck_cnc.c = { cx: .5, cy: .473, r: .356, s: .382 / .356 };   // scaled so it lands the same size as the old one
   PLATES.idcard.card = { nx: .5, ny: .216, drop: .1, h: .4, aspect: .63 };   // the nail, and the card below it
+  PLATES.goggles.lens = { x0: .42, y0: .3, x1: .87, y1: .57 };       // the goggles' lens
+  PLATES.photowall.photos = [[.197, .382, .397, .74], [.406, .382, .6, .74], [.612, .378, .884, .74]];   // the three prints on the ledge
 
   // a chuck turning about its own centre (the part of the image inside its rim), with a little rotary blur
   function chuck(img, c, t, W, H, S, rps) {
@@ -260,8 +285,8 @@ export function createPlates(st, base) {
   // show a plate (resolves once its images are in; false when any is missing, so the caller keeps its live shot)
   async function show(name, o = {}) {
     const P = PLATES[name]; if (!P) return false;
-    const imgs = await Promise.all(P.imgs.map(load)); if (imgs.some(i => !i)) return false;
-    const I = {}; P.imgs.forEach((n, i) => { I[n] = imgs[i]; });
+    const [imgs, deps] = await Promise.all([Promise.all(P.imgs.map(load)), Promise.all((P.depth || []).map(n => load(n + '_depth')))]); if (imgs.some(i => !i)) return false;
+    const I = {}; P.imgs.forEach((n, i) => { I[n] = imgs[i]; }); (P.depth || []).forEach((n, i) => { I[n + '_depth'] = deps[i]; });   // a missing depth map: drawn flat
     cur = { P, I, S: { ...(o.state || {}) }, t0: performance.now() - (o.at || 0) * 1000, name };
     cv.style.transition = `opacity ${o.fade ?? 0}ms ease`; cv.style.opacity = 1;
     if (!raf) raf = requestAnimationFrame(loop);
@@ -271,7 +296,9 @@ export function createPlates(st, base) {
     const me = cur; cv.style.transition = `opacity ${ms}ms ease`; cv.style.opacity = 0;
     setTimeout(() => { if (cur === me) cur = null; }, ms + 50);
   }
-  const preload = names => names.forEach(n => (PLATES[n]?.imgs || []).forEach(load));
+  const preload = names => names.forEach(n => { (PLATES[n]?.imgs || []).forEach(load); (PLATES[n]?.depth || []).forEach(d => load(d + '_depth')); });
+  // where a point of the current plate's image is on screen, in CSS px (the ending's clickable prints); null if not showing
+  function onScreen(name, fx, fy) { if (!cur || cur.name !== name || !cur.S.r) return null; const r = cur.S.r, k = innerWidth / cv.width; return [(r.x + fx * r.w) * k, (r.y + fy * r.h) * k]; }
   const has = async name => { const P = PLATES[name]; return !!P && (await Promise.all(P.imgs.map(load))).every(Boolean); };
 
   // a ledger page that falls onto the frame with the year written on it, and turns away to show the next year
@@ -287,5 +314,5 @@ export function createPlates(st, base) {
   // the night that passes between days in the time-lapse (0 day, 1 deep dusk)
   const setVeil = k => { veil.style.opacity = k; };
   function clear() { cur = null; cv.style.transition = 'none'; cv.style.opacity = 0; page.style.display = 'none'; page.firstElementChild.getAnimations().forEach(a => a.cancel()); veil.style.opacity = 0; }
-  return { show, hide, preload, has, pageTurn, setVeil, clear, PLATES };
+  return { show, hide, preload, has, pageTurn, setVeil, clear, onScreen, get current() { return cur?.name || null; }, PLATES };
 }
