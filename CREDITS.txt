@@ -693,3 +693,9 @@ Grading pipeline (tools only, nothing shipped to the browser): tools/log-capture
 published LogC3 (EI 800) curve and Alexa Wide Gamut 3 primaries; ARRI is named only to identify the format.
 The per-scene looks (source/grade/*.cube, packed to data/grade/*.lut16 by tools/pack-looks.mjs) were graded in Adobe
 Premiere Pro for this project on that footage; no third-party LUTs are used.
+
+Voice-over (assets/story/vo/*.m4a, Hindi): text-to-speech generated for this project with ElevenLabs (model eleven_v3,
+library voice "Yugandhar - Warm, Clear Hindi Narrator"), used under the ElevenLabs terms of the account that generated
+it. The narrator is a synthetic voice and does not represent a real person. Takes were trimmed and loudness-matched with
+FFmpeg; the script is STORY_LINES in story.js. Music, ambience and effects are listed under AUDIO CREDITS above; free
+roam (aaa.js) now also plays those ambience recordings under its procedural sound.

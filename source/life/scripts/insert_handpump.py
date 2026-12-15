@@ -2,7 +2,7 @@
 import sys, os, math, time, json
 sys.path.insert(0, os.path.dirname(__file__))
 import bpy, bmesh
-from mathutils import Vector, Matrix, noise
+from mathutils import Vector, Matrix, Euler, noise
 import lib
 from lib import *
 from kmats import M
@@ -424,8 +424,12 @@ for nme, (a, b2, rz) in spots.items():
     if nme in kit:
         ic.place(kit[nme], DIRV * a + LEFT * b2, rz)
 wb = M('brick'); pl = M('limewash')
-for k in range(-3, 4):
-    box((0.24, 2.6, 1.55), loc=DIRV * 7.5 + LEFT * (k * 2.6) + Vector((0, 0, 0.775)), rot=(0, 0, VIEW_AZ * -1 + 90), m=wb if k % 3 else pl, bev=0.02)
+# one continuous limewashed boundary wall with a geru dado and a brick coping (alternating 2.6 m brick / limewash boxes
+# blurred into flat red and white blocks that read as placeholders)
+WROT = (0, 0, VIEW_AZ * -1 + 90)
+box((0.24, 18.2, 1.55), loc=DIRV * 7.5 + Vector((0, 0, 0.775)), rot=WROT, m=pl, bev=0.02)
+box((0.02, 18.2, 0.62), loc=DIRV * (7.5 - 0.13) + Vector((0, 0, 0.31)), rot=WROT, m=M('geru'), bev=0.004)
+box((0.30, 18.3, 0.08), loc=DIRV * 7.5 + Vector((0, 0, 1.59)), rot=WROT, m=wb, bev=0.01)
 box((7, 0.24, 3.0), loc=DIRV * 11 + LEFT * 4 + Vector((0, 0, 1.5)), rot=(0, 0, -VIEW_AZ), m=M('h_plaster_green') if 'h_plaster_green' in bpy.data.materials else pl, bev=0.02)
 for k in range(18):
     c = DIRV * 12 + LEFT * -5 + Vector((rnd.uniform(-2, 2), rnd.uniform(-2, 2), 4.0 + rnd.uniform(-1, 1.5)))
@@ -433,9 +437,17 @@ for k in range(18):
 rod(DIRV * 12 + LEFT * -5, DIRV * 12 + LEFT * -5 + Vector((0, 0, 3.5)), 0.2, M('bark'), n=10, r2=0.14)
 pts = [DIRV * 3 + LEFT * (2.5 - 5 * t) + Vector((0, 0, 1.9 - 0.25 * 4 * t * (1 - t))) for t in [i / 10 for i in range(11)]]
 sweep(pts, 0.004, M('twine'), n=3)
-for t, w, h, mk in ((0.3, 0.9, 0.8, 'cloth_check'), (0.6, 0.6, 0.55, 'cloth_white')):
+# washing on the line: draped, not flat (a hard-edged flat rectangle this close to the lens blurs into a solid block of colour)
+for t, w, h, mk, ph in ((0.3, 0.8, 0.7, 'cloth_check', 0.0), (0.6, 0.6, 0.55, 'cloth_white', 1.7)):
     p = DIRV * 3 + LEFT * (2.5 - 5 * t) + Vector((0, 0, 1.9 - 0.25 * 4 * t * (1 - t) - h / 2))
-    quad(w, h, loc=p, rot=(90, 0, VIEW_AZ * -1 + 90 + 90), m=M(mk), uv01=False)
+    cl = quad(w, h, loc=(0, 0, 0), rot=(0, 0, 0), m=M(mk), uv01=False, segs=(14, 12))
+    for vt in cl.data.vertices:
+        x, y = vt.co.x / w, vt.co.y / h                  # -0.5..0.5; y = 0.5 is the line
+        hang = 0.5 - y                                  # 0 at the line, 1 at the hem
+        vt.co.z += (0.035 * math.sin(x * 17 + ph) + 0.015 * math.sin(x * 41 + ph * 2)) * (0.3 + hang)   # folds, deeper toward the hem
+        vt.co.y += 0.05 * (2 * abs(x)) ** 2 * max(0.0, hang - 0.6) / 0.4 - 0.02 * (1 - (2 * x) ** 2) * (1 - hang)   # corners lift, top sags with the line
+    cl.data.transform(Matrix.Translation(p) @ Euler([math.radians(a) for a in (90, 0, VIEW_AZ * -1 + 180)], 'XYZ').to_matrix().to_4x4())
+    cl.data.update()
 HZ = ic.haze(center=(0, 0, 5), size=(50, 50, 12), density=0.010, aniso=0.6)
 
 # camera: low, three-quarter on the spout and bucket, handle above frame

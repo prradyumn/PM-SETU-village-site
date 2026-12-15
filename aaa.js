@@ -7,10 +7,22 @@ export function install(v = window.__v) {
   const disabled = new Set((query.get('off') || '').split(','));
   const flags = Object.fromEntries(['grade','edges','bloom','dust','ambience','reflectionCache','shadowCache']
     .map(name => [name, !disabled.has(name)]));
-  let tier = query.has('tier') ? +query.get('tier') : phone ? 2 : 0;
   const top = Math.min(devicePixelRatio || 1, 2);
-  // render scale per tier. Never below 1 on a desktop: under that a Retina screen looks softer than a plain one.
-  const scales = phone ? [Math.min(top, 1.25), 1, .85, .7] : [Math.min(top, 2), Math.min(top, 1.6), Math.min(top, 1.3), 1];
+  // the quality ladder, heaviest first: render scale, MSAA samples, N8AO, bloom, dust. Never below scale 1 on a desktop: under
+  // that a Retina screen looks softer than a plain one. Measured at the street stop on an Air-sized Retina view (M5, fps):
+  // 29 · 50 · 75 · ~110 · 144 · 177. The two middle steps keep a base-chip Air (about half that GPU) anti-aliased at 60 fps
+  // instead of falling straight from 1.3x with AO to 1x with neither AO nor MSAA.
+  const ladder = phone
+    ? [{ s: Math.min(top, 1.25), msaa: 4, dust: 1 }, { s: 1, msaa: 4, dust: 1 }, { s: .85, msaa: 4 }, { s: .7, msaa: 0 }]
+    : [{ s: Math.min(top, 2), msaa: 4, ao: 1, bloom: 1, dust: 1 }, { s: Math.min(top, 1.6), msaa: 4, ao: 1, dust: 1 },
+       { s: Math.min(top, 1.3), msaa: 2, ao: 1 }, { s: Math.min(top, 1.15), msaa: 2 }, { s: 1, msaa: 2 }, { s: 1, msaa: 0 }];
+  const scales = ladder.map(t => t.s);
+  // start where this GPU is likely to hold its refresh rate, so the first seconds don't stutter while the ladder settles
+  // (it still climbs back up after ~5 s when there is headroom): a base Apple M chip (Air, base MacBook Pro) or integrated
+  // Intel graphics starts two steps down
+  const gpuName = (() => { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; } catch { return ''; } })();
+  const modest = /Apple M\d+(?!\s*(Pro|Max|Ultra))\b|Intel/i.test(gpuName);
+  let tier = query.has('tier') ? Math.min(+query.get('tier'), ladder.length - 1) : phone ? 2 : modest ? 2 : 0;
   const shadowModels = scene.children.filter(o => o.isInstancedMesh && Array.isArray(o.material) && o.material.every(m => !m.colorWrite));
   // the invisible tree canopies only ever cast shadows: put them on a layer only the sun's shadow camera renders
   const sunL = scene.children.find(o => o.isDirectionalLight && o.castShadow);
@@ -94,13 +106,13 @@ export function install(v = window.__v) {
     gd.uniforms.uGrade.value=Number(flags.grade);
     gd.uniforms.uEdges.value=Number(flags.edges);
     if(!linear)gd.enabled=flags.grade||flags.edges;
-    dust.visible=flags.dust && tier<2;dustMaterial.uniforms.uScale.value=scale;
-    e.bloom.enabled=flags.bloom && tier===0 && !phone;
+    dust.visible=flags.dust && !!ladder[tier].dust;dustMaterial.uniforms.uScale.value=scale;
+    e.bloom.enabled=flags.bloom && !!ladder[tier].bloom;
     if(!linear){e.bloom.threshold=2.25;e.bloom.strength=.11;e.bloom.radius=.35;}
     // Use one beauty render at all tiers. Baked occlusion persists on phones.
-    e.ao.enabled=!phone && tier<=2 && !query.has('noao');
+    e.ao.enabled=!!ladder[tier].ao && !query.has('noao');
     // MSAA only where the scene itself is drawn: N8AO's beauty target, or the composer's buffers when AO is off
-    const msaa=query.has('msaa')?+query.get('msaa'):[4,4,4,0][tier], setS=(t,n)=>{if(t&&t.samples!==n){t.samples=n;t.dispose();}};
+    const msaa=query.has('msaa')?+query.get('msaa'):ladder[tier].msaa, setS=(t,n)=>{if(t&&t.samples!==n){t.samples=n;t.dispose();}};
     setS(e.ao.beautyRenderTarget,msaa);
     setS(composer.readBuffer,e.ao.enabled?0:msaa); setS(composer.writeBuffer,e.ao.enabled?0:msaa);
     e.beauty.enabled=!e.ao.enabled;
@@ -154,6 +166,13 @@ function ambience(v){
   // hum, mixed by where you are; birdsong phrases outdoors; footsteps under the student (dirt outside, concrete in the lab).
   let context, master, noise, water, air, market, hum, motor, enabled=true, muted=false, timer=0, phrases=0, zone='village', labMode='old';
   const ear=new v.THREE.Vector3();
+  // the film's own CC0 / public-domain recordings (assets/story/audio, see sources.json), mixed by where you are like the
+  // synthesised layers they replace; those stay as the fallback, and for the market murmur, which has no recording
+  const AUD=new URL('./assets/story/audio/',import.meta.url).href, rec={}, shots={};
+  const fetchBuf=n=>fetch(AUD+n+'.m4a').then(r=>r.ok?r.arrayBuffer():null).then(b=>b&&context.decodeAudioData(b)).catch(()=>null);
+  function shot(n,gain,pan){const b=shots[n];if(!b||!context)return;const src=context.createBufferSource(),g=context.createGain();
+    src.buffer=b;g.gain.value=gain;let node=src.connect(g);if(context.createStereoPanner){const pn=context.createStereoPanner();pn.pan.value=pan;node=g.connect(pn);}
+    node.connect(master);src.start();src.onended=()=>{src.disconnect();g.disconnect();};}
   try{muted=localStorage.getItem('pm-setu-muted')==='1'}catch{}
   const button=document.createElement('button');button.type='button';
   v.effects.ui.append(button);
@@ -178,19 +197,27 @@ function ambience(v){
   function mix(){
     if(!context)return;
     const t=context.currentTime,inLab=zone==='lab',p=listener(),bx=p.x,by=-p.z;
-    water.gain.setTargetAtTime(inLab?0:.22+.66*Math.exp(-Math.abs(bx-65)/32),t,.9);
-    air.gain.setTargetAtTime(inLab?.02:.28,t,.6);
+    const near=Math.exp(-Math.abs(bx-65)/32), R=rec;   // R: the recorded beds that have loaded (river, birds, wind, workshop)
+    water.gain.setTargetAtTime(inLab?0:(.22+.66*near)*(R.amb_river?.3:1),t,.9);
+    air.gain.setTargetAtTime(inLab?.02:.28*(R.amb_wind?.35:1),t,.6);
+    if(R.amb_river)R.amb_river.gain.setTargetAtTime(inLab?0:.5+1.9*near,t,.9);
+    if(R.amb_wind)R.amb_wind.gain.setTargetAtTime(inLab?0:.75,t,.6);
+    if(R.amb_birds)R.amb_birds.gain.setTargetAtTime(inLab?0:1.7*(1-.45*near),t,.8);
+    if(R.amb_workshop)R.amb_workshop.gain.setTargetAtTime(inLab?(labMode==='new'?.5:1.6):0,t,.5);
     market.gain.setTargetAtTime(inLab?0:.55*Math.exp(-toStreet(bx,by)/22)*Math.min(1,Math.max(0,(40-p.y)/30)),t,.8);
     hum.gain.setTargetAtTime(inLab?(labMode==='new'?.05:.09):0,t,.5);
     motor.gain.setTargetAtTime(inLab?(labMode==='new'?.07:.16):0,t,.5);
   }
   function phrase(){
     if(context?.state==='running' && audible() && zone==='village'){
-      const t=context.currentTime;
-      tone(1980,2710,t+.02,.15,.072);tone(2480,1850,t+.24,.18,.049);
-      if(++phrases%6===0)for(const [f,g,d] of [[328,.064,3.4],[797,.024,2.2],[1315,.015,1.4]])tone(f,f*.998,t+1,d,g);
-      // a cycle bell or a vendor's call now and then on the main street
-      const p=listener();if(Math.exp(-toStreet(p.x,-p.z)/22)>.3&&Math.random()<.5){const b=t+.4+Math.random()*1.5;tone(2093,2080,b,.9,.03);tone(2093,2080,b+.16,.9,.022);}
+      const t=context.currentTime;++phrases;
+      if(!rec.amb_birds){tone(1980,2710,t+.02,.15,.072);tone(2480,1850,t+.24,.18,.049);
+        if(phrases%6===0)for(const [f,g,d] of [[328,.064,3.4],[797,.024,2.2],[1315,.015,1.4]])tone(f,f*.998,t+1,d,g);}
+      // a cycle bell now and then on the main street; far off, a rooster or the temple bell
+      const p=listener(),onStreet=Math.exp(-toStreet(p.x,-p.z)/22);
+      if(onStreet>.3&&Math.random()<.5){if(shots.sfx_bicycle_bell)shot('sfx_bicycle_bell',1.1*onStreet,Math.random()*1.2-.6);else{const b=t+.4+Math.random()*1.5;tone(2093,2080,b,.9,.03);tone(2093,2080,b+.16,.9,.022);}}
+      else if(phrases%9===4&&shots.sfx_rooster)shot('sfx_rooster',.35,Math.random()<.5?-.7:.7);
+      else if(phrases%13===8&&shots.sfx_temple_bell)shot('sfx_temple_bell',.3,Math.random()*.8-.4);
     }
     timer=setTimeout(phrase,3700+Math.random()*4100);
   }
@@ -229,6 +256,10 @@ function ambience(v){
       const rum=context.createBiquadFilter();rum.type='lowpass';rum.frequency.value=160;
       motor=context.createGain();motor.gain.value=0;src.connect(rum).connect(motor).connect(master);
       update();mix();phrase();
+      for(const n of ['amb_river','amb_birds','amb_wind','amb_workshop'])fetchBuf(n).then(b=>{if(!b)return;
+        const src=context.createBufferSource(),g=context.createGain();src.buffer=b;src.loop=true;g.gain.value=0;
+        src.connect(g).connect(master);src.start(0,Math.random()*b.duration);rec[n]=g;mix();});
+      for(const n of ['sfx_bicycle_bell','sfx_rooster','sfx_temple_bell'])fetchBuf(n).then(b=>{if(b)shots[n]=b;});
     }
     if(context.state==='suspended')await context.resume();
   }
