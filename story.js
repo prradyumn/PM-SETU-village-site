@@ -304,7 +304,7 @@ export function installStory(v) {
   // ---------------------------------------------------------------- the film
   // chapters, so the ending's photos can replay a part: 0 the whole film, 1 the ITI, 2 the bridge, 3 five years at home
   // the cut's pacing in one place (ms, except the bridge's build in seconds)
-  const PACE = { black: 1600, kettle: 2600, street: 2800, pump: 2400, home: 3400, title: 3000, ghat: 3000, piers: 2400, phoneIn: 2600, fields: 2600,
+  const PACE = { black: 2400, kettle: 2600, street: 2800, pump: 2400, home: 3400, title: 3000, ghat: 3000, piers: 2400, phoneIn: 2600, fields: 2600,
     archiveMin: 3000, thennow: 2300, bridge: 8.5, river: 3600 };
   const saved = y => v.econ?.ledgerOf?.(y)?.saved;    // the illustrative ledger's monthly saving (economy.js)
   const PAYOFF = { hi: 'पुल पूरा हुआ। मैं भी।', en: 'The bridge is finished. So am I.' };   // on screen only: answers the hook
@@ -343,19 +343,21 @@ export function installStory(v) {
     if (await PL.show('hook')) { await fade(id, 0, 1200); MO.word('अधूरा', { at: 1.1, hold: 2.2 }); await say(id, 'hook'); await wait(id, 300); black(true); hidePlate(0); A.bed({}, .7); await wait(id, 700); }
     // ============ COLD OPEN, as a montage: the village waking in seven quick cuts, sound ahead of every picture,
     // whip-pans where the camera would swing (a blur streak and a breath of air; the cut lands at its peak)
-    const whip = (dir, cut) => { A.sfx('sfx_whoosh', { gain: .14, rate: 1.3, pan: dir * .3 }); return race(id, MO.whip(dir, cut)); };
-    A.bed({ amb_birds: .55, amb_wind: .16 }, 1.2);
-    A.sfx('sfx_rooster', { gain: .55, pan: -.35, at: .15 }); A.sfx('sfx_temple_bell', { gain: .26, pan: .55, at: 1.0 });
+    const whip = (dir, cut) => { A.sfx('sfx_whoosh', { gain: .08, rate: 1.3, pan: dir * .3 }); return race(id, MO.whip(dir, cut)); };
+    // the dawn arrives in the dark first: birdsong opening out wide, single birds calling close by, a far rooster, the temple bell
+    A.bed({ amb_birds: .6, amb_wind: .14, amb_river: .1 }, 2.2); A.dawn(.5);
+    A.sfx('sfx_rooster', { gain: .42, pan: -.45, at: .6 }); A.sfx('sfx_temple_bell', { gain: .24, pan: .55, at: 1.7 });
     await wait(id, PACE.black);
     // 1 · the kettle on the chai stall's stove (pre-rendered insert; the live stall if the video isn't there)
-    A.sfx('sfx_kettle', { gain: .7, fadeIn: .3 });
+    A.sfx('sfx_kettle', { gain: .6, fadeIn: .3 });
+    A.music('music_morning', { gain: .4, fade: 3.5, loop: true });   // the bansuri, barely there under the montage; it opens up at the title
     setTimeout(() => makePoster().catch(() => {}), 900);   // its big Hindi text takes a moment to draw: do it under the video, not when it's needed
     if (!await insert(id, 'kettle', PACE.kettle)) {
       const c = V?.prop('chai_stall')[0];
       if (c) { shot({ look: 'dawn', stop: 'street', p: [c.xb + 1.6, c.yb + .9, 1.25], t: [c.xb + .2, c.yb - .2, 1.05], fov: 30, hand: .35, dur: 4, focus: [c.xb + .3, c.yb - .2, 1.1], ap: 1.1 }); black(false); await wait(id, PACE.kettle); }
     }
     // 2 · whip to the main street at first light: long lens, shops shut, smoke lying flat over the roofs
-    A.sfx('sfx_radio', { gain: .1, pan: -.5, at: .1 }); A.sfx('sfx_shutter', { gain: .3, pan: .35, at: 1.3 });
+    A.sfx('sfx_radio', { gain: .045, pan: -.5, at: .1 }); A.sfx('sfx_shutter', { gain: .2, pan: .35, at: 1.3 });
     await whip(1, () => { endInsert(); black(false);
       shot({ look: 'dawn', stop: 'street', p: [-10.5, -76, 1.5], t: [-10.6, -18, 4.2], p2: [-10.5, -75.6, 1.5], fov: 24, hand: .35, dur: 4.5 });
       caption('बिहार · सुबह 6:10', 'Bihar · 6:10 am'); });
@@ -373,7 +375,7 @@ export function installStory(v) {
       await wait(id, PACE.home); P.holdCam = false;
     }
     // 5 · the title painted on the lane wall; Ravi passes it; the score comes in
-    A.music('music_morning', { gain: .7, fade: 2.2, loop: true });
+    A.musicLevel('music_morning', .7, 3) || A.music('music_morning', { gain: .7, fade: 2.2, loop: true });
     { const W = V?.wall('title');
       if (W) {
         const c = W.center, n = W.normal, xb = c.x, yb = -c.z, nx = n.x, ny = -n.z;
@@ -388,14 +390,14 @@ export function installStory(v) {
     await whip(-1, () => shot({ look: 'ghat', stop: 'ghat', p: [15.6, .4, 1.75], t: [120, -30, 16.4], p2: [16.0, .25, 1.75], fov: 50, hand: .2, dur: 5 }));
     await wait(id, PACE.ghat);
     // 7 · the unfinished piers from the reeds (the hook's bridge, seen for real now): a hard cut into near-silence
-    A.bed({ amb_river: .45, amb_wind: .2 }, .3);
+    A.bed({ amb_river: .45, amb_wind: .2 }, .3); A.dawn(0);
     shot({ look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], p2: [26.9, 33.9, 1.6], fov: 34, hand: .55, dur: 4.5 });
     A.sfx('sfx_ripple', { gain: .3, pan: .3, at: .7 });
     await wait(id, PACE.piers);
 
     // ============ ACT 1: who he is, what the month looks like, the factory he can't work in, the news
     // 8 · Ravi walks up the main street towards a long lens; the street is open for the day
-    A.bed({ amb_birds: .32, amb_wind: .12 }, .5); A.sfx('sfx_motorbike', { gain: .2, pan: .6, at: 2.2 }); await wait(id, 300);
+    A.bed({ amb_birds: .36, amb_wind: .12 }, .5); A.dawn(.3); A.sfx('sfx_motorbike', { gain: .2, pan: .6, at: 2.2 }); await wait(id, 300);
     v.goStop('street', true); P.start(STREET[0], { story: true }); P.face(-10.6, -20); P.holdCam = true;
     // his face in the chai stall's mirror while he says who he is (the glasses clink on the counter); then from behind as he walks
     shot({ look: 'day', p: [-10.4, -52, 1.65], t: [-10.6, -30, 1.4], p2: [-10.45, -49.5, 1.65], fov: 30, hand: .5, dur: 16, focus: P.focus, ap: .45 });
@@ -434,7 +436,7 @@ export function installStory(v) {
     ahead(2);
     // 13 · the portal at the ITI's main door: he walks in
     const oldLab = window.__lab;
-    A.music(null, { fade: 2.5 }); A.bed({ amb_wind: .2, amb_birds: .25 }, .6); await wait(id, 200);
+    A.music(null, { fade: 2.5 }); A.dawn(0); A.bed({ amb_wind: .2, amb_birds: .25 }, .6); await wait(id, 200);
     v.goStop('iti', true); P.start({ xb: -71.8, yb: -2.6 }, { story: true }); followStudent();
     if (from === 1) await fade(id, 0, 700);
     say(id, 'went').catch(() => {}); P.walk([[-71.8, -9], [-71.8, -15]]);
@@ -550,17 +552,18 @@ export function installStory(v) {
     document.body.classList.add('story'); orbit.enabled = false; st.classList.add('on', 'vert'); black(true);
     E?.closeHome(); E?.setStage(0);
     // the hook
-    A.bed({ amb_river: .42, amb_wind: .1 }, .8); A.sfx('sfx_ripple', { gain: .45, at: .4 });
+    A.bed({ amb_river: .42, amb_wind: .1, amb_birds: .14 }, .8); A.sfx('sfx_ripple', { gain: .45, at: .4 });
+    A.music('music_morning', { gain: .65, fade: 3.5, loop: true });   // the bansuri carries the morning until the match cut
     shot({ look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 34, hand: 0, dur: 8 });
     await PL.show('hook'); await fade(id, 0, 600); MO.word('अधूरा', { at: 1.1, hold: 1.8 }); await say(id, 'hook');
     // who he is, in the chai-stall mirror
-    A.bed({ amb_birds: .35, amb_wind: .1 }, .3); await PL.show('mirror'); A.sfx('sfx_glass_clink', { gain: .45, at: .2 }); await say(id, 'ravi');
+    A.bed({ amb_birds: .5, amb_wind: .1, amb_river: .08 }, .8); A.dawn(.38); await PL.show('mirror'); A.sfx('sfx_glass_clink', { gain: .45, at: .2 }); await say(id, 'ravi');
     // the job he can't do: the post on his phone
     await PL.show('phone', { at: .5 }); A.sfx('sfx_phone', { gain: .5 }); A.sfx('sfx_phone_tap', { gain: .4, at: .5 }); await wait(id, 2400);
     // the news: the admission form, stamped; into the old workshop's photograph
     A.sfx('sfx_iti_bell', { gain: .35 }); await PL.show('form', { state: { onStamp: () => A.sfx('sfx_stamp', { gain: .8 }) } });
     A.sfx('sfx_paper_slide', { gain: .5, at: .45 }); A.sfxEndingIn('sfx_riser', 1.95, { gain: .42 }); say(id, 'news').catch(() => {}); await wait(id, 3000);
-    A.sfx('sfx_whoosh', { gain: .45 }); A.muffle(700, .2); A.bed({ amb_workshop: .14 }, .6); await PL.show('archive', { at: 1.6 }); await wait(id, 2200); A.muffle(20000, .4);
+    A.sfx('sfx_whoosh', { gain: .45 }); A.muffle(700, .2); A.dawn(0); A.musicLevel('music_morning', .22, 1.2); A.bed({ amb_workshop: .14 }, .6); await PL.show('archive', { at: 1.6 }); await wait(id, 2200); A.muffle(20000, .4);
     // the match cut
     await PL.show('chuck_old'); await wait(id, 1400);
     const rim = PL.chuckOnScreen('chuck_old');
@@ -581,8 +584,8 @@ export function installStory(v) {
       A.bed({ amb_fire: .55, amb_birds: .2 }, .3); A.sfx('sfx_gas_ignite', { gain: .6, at: 1.2 }); wait(id, 1500).then(() => A.bed({ amb_gas: .38, amb_birds: .2 }, .6)).catch(() => {});
       await say(id, 'year1'); await PL.show('idcard', { at: 1 }); await wait(id, 1000);
       A.sfx('sfx_page', { gain: .5 }); MO.burn(1.1); await race(id, PL.pageTurn('३ साल बाद', 'Year 3', () => { E.jump(3, { side: false, ledger: false, dipMs: 0 }); return PL.show('bikephoto'); }, 400));
-      A.sfx('sfx_motorbike', { gain: .18, pan: -.3 }); A.bed({ amb_birds: .35, amb_wind: .1 }, .4); await say(id, 'year3');
-      hidePlate(0); await timeLapse(id, { ledger: false }); await say(id, 'year5');
+      A.sfx('sfx_motorbike', { gain: .18, pan: -.3 }); A.bed({ amb_birds: .4, amb_wind: .1 }, .4); A.dawn(.25); await say(id, 'year3');
+      A.dawn(0); hidePlate(0); await timeLapse(id, { ledger: false }); await say(id, 'year5');
       await PL.show('photowall', { fade: 600, at: 4 }); await race(id, MO.payoff(PAYOFF.hi, PAYOFF.en));
     }
     endCard(); await wait(id, 1800);

@@ -37,6 +37,8 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
       const b = ctx.createGain(); b.gain.value = g; b.connect(k === 'amb' || k === 'sfx' ? world : master); buses[k] = b;
       if (k === 'amb' || k === 'sfx') { const s = ctx.createGain(); s.gain.value = 0; b.connect(s).connect(verb); sends[k] = s; }
     }
+    // close bird calls (dawn()): slices of the birdsong bed with its low dawn hush filtered off, so only the calls come through
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500; hp.Q.value = .6; hp.connect(buses.amb); buses.dawn = hp;
     // follow the mute button (it lives in aaa.js and only writes localStorage)
     if (!OFF) setInterval(() => { const m = muted() ? 0 : 1; if (Math.abs(master.gain.value - m) > .01) master.gain.setTargetAtTime(m, ctx.currentTime, .15); }, 400);
     return ctx;
@@ -95,6 +97,30 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
     return out.buffer;
   }
 
+  // the outdoor beds play as two copies of the loop from different points, panned apart: a wide, enveloping field
+  // instead of one recording in the middle (uncorrelated, so .72 each keeps the level the same)
+  const WIDE = new Set(['amb_birds', 'amb_river', 'amb_wind']);
+  function wide(buf, lv, sec) {
+    const o = { bus: 'amb', loop: true, fadeIn: sec }, a = voice(buf, { ...o, gain: lv * .72, pan: -.6 }), b = voice(buf, { ...o, gain: lv * .72, pan: .6, rate: .985 });
+    return { fade(to, s) { a.fade(to * .72, s); b.fade(to * .72, s); }, stop(s) { a.stop(s); b.stop(s); } };
+  }
+  // dawn: single birds calling close by, now left, now right, now nearer, over the bed (0 stops them)
+  let dawnLv = 0, dawnOn = false;
+  async function dawn(level = .4) {
+    dawnLv = level; if (!level || dawnOn) return;
+    const b = await load('amb_birds'); if (!b || !dawnLv || dawnOn) return; dawnOn = true;
+    const call = () => {
+      if (!dawnLv || !ctx) { dawnOn = false; return; }
+      const len = .8 + Math.random() * 1.7, g = dawnLv * (.45 + Math.random() * .65), v = voice(b, { bus: 'dawn', gain: g, pan: (Math.random() * 2 - 1) * .85,
+        offset: Math.random() * (b.duration - len - .1), fadeIn: .18, rate: .95 + Math.random() * .12 }), t = ctx.currentTime;
+      v.g.gain.setValueAtTime(g, t + len - .45); v.g.gain.linearRampToValueAtTime(0, t + len); try { v.src.stop(t + len + .05); } catch (e) {}
+      setTimeout(call, (.6 + Math.random() * 2.2) * 1000);
+    };
+    call();
+  }
+  // the current track's level, if it is that track (the morning score creeping in under the montage, then opening up)
+  function musicLevel(name, gain, sec = 2) { if (!music || music.name !== name) return false; music.fade(gain, sec); music.level = gain; return true; }
+
   // the ambience bed: { amb_birds: .6, amb_river: .3 } – every loop not named fades out, named ones fade to their level.
   // Call it a beat BEFORE a picture cut and the sound leads the picture (a J-cut).
   async function bed(levels = {}, sec = 1.2) {
@@ -103,7 +129,7 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
       const cur = beds.get(name); if (cur) { cur.fade(lv, sec); return; }
       const b = await load(name); if (!b) return;
       if (beds.has(name)) return;                                                  // a later call got there first
-      beds.set(name, voice(b, { bus: 'amb', gain: lv, loop: true, fadeIn: sec }));
+      beds.set(name, WIDE.has(name) ? wide(b, lv, sec) : voice(b, { bus: 'amb', gain: lv, loop: true, fadeIn: sec }));
     }));
   }
 
@@ -122,7 +148,7 @@ export function createAudio(base = new URL('./assets/story/audio/', import.meta.
   function applyDuck(sec = .75) { if (!ctx) return; buses.music.gain.setTargetAtTime(.55 * swellK * (1 - .55 * duckDepth), ctx.currentTime, sec / 3); }
   function duck(on) { duckDepth = on ? 1 : 0; applyDuck(); }
 
-  function stopAll(sec = .6) { if (!ctx) return; for (const v of beds.values()) v.stop(sec); beds.clear(); if (music) { music.stop(sec); music = null; } space(0, .3); muffle(20000, .3); swellK = 1; applyDuck(); }
+  function stopAll(sec = .6) { dawnLv = 0; if (!ctx) return; for (const v of beds.values()) v.stop(sec); beds.clear(); if (music) { music.stop(sec); music = null; } space(0, .3); muffle(20000, .3); swellK = 1; applyDuck(); }
 
-  return { init, load, preload, sfx, sfxEndingIn, playUrl, bed, music: playMusic, musicPos, duck, space, muffle, swell, render, offline: !!OFF, stopAll, ready: manifest, has: n => !!have?.has(n), get ctx() { return ctx; } };
+  return { init, load, preload, sfx, sfxEndingIn, playUrl, bed, dawn, music: playMusic, musicLevel, musicPos, duck, space, muffle, swell, render, offline: !!OFF, stopAll, ready: manifest, has: n => !!have?.has(n), get ctx() { return ctx; } };
 }
