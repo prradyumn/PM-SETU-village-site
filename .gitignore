@@ -2,3 +2,10 @@ grade/frames/
 grade/graded/
 grade/Adobe Premiere Pro Auto-Save/
 assets/story/src/
+grade/log/
+grade/log-fit/
+grade/luts/*.png
+# local working files from the village-life build (large, regenerable or kept on disk only)
+source/life/inserts/*_frames/
+source/life/previews/
+source/life/gemini/

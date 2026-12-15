@@ -201,6 +201,9 @@ export function labFX(THREE, { renderer, scene }) {
     const wasRoom = room.visible; room.visible = true;
     const lc = renderer.localClippingEnabled; renderer.localClippingEnabled = false;
     const beamsWere = beamGroups.map(g => [g, g.visible]); beamGroups.forEach(g => { g.visible = false; });
+    // the reflective materials must not sample the cube they are being drawn into (the second room's capture):
+    // WebGL drops those draws as a feedback loop
+    envU.uEnv.value = null; envU.uEnvOn.value = 0;
     cubeCam.update(renderer, scene);
     renderer.localClippingEnabled = lc; room.visible = wasRoom; vis.forEach(([o, v]) => { o.visible = v; }); beamsWere.forEach(([g, v]) => { g.visible = v; });
     envU.uEnv.value = cubeRT.texture; envU.uEnvOn.value = 1;
@@ -283,7 +286,15 @@ export function labFX(THREE, { renderer, scene }) {
   const gradeU = { uWB: { value: GRADE.old.wb.clone() }, uSat: { value: GRADE.old.sat }, uCon: { value: GRADE.old.con }, uLift: { value: GRADE.old.lift.clone() }, uVigG: { value: GRADE.old.vig }, uGrain: { value: GRADE.old.grain } };
   const GRADE_GLSL = `
     uniform vec3 uWB, uLift; uniform float uSat, uCon, uVigG, uGrain;
+    vec3 logc3(vec3 c){   // ARRI LogC3 (EI 800) in AWG3, as the village writes it: ?log footage for grading
+      const mat3 toAWG = mat3(0.631321, 0.036820, 0.017370, 0.270801, 0.793037, 0.148789, 0.097878, 0.170143, 0.833841);
+      c = max(toAWG * c, 0.0);
+      return mix(5.367655 * c + 0.092809, 0.247190 * log(5.555556 * c + 0.052272) / log(10.0) + 0.385537, step(0.010591, c));
+    }
     vec3 labGrade(vec3 c, vec2 uv, float t){
+      #if defined(LOG_OUT) || defined(LOG_LUT)
+      return c * uWB;   // log footage / a log grade: white balance only; the look is the colourist's
+      #endif
       float L = max(dot(c, vec3(.2126, .7152, .0722)), 1e-5);
       c *= pow(L / .18, uCon);                        // contrast in log light around middle grey
       c *= uWB; L = dot(c, vec3(.2126, .7152, .0722)); c = max(L + uSat * (c - L), 0.);

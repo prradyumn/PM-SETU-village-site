@@ -1,0 +1,46 @@
+{
+ "sun": {
+  "az": 112.0,
+  "el": 19.0,
+  "color": [
+   1.0,
+   0.7,
+   0.46
+  ],
+  "E": 1.0822
+ },
+ "sky_strength": 0.0557,
+ "decode": "linear_irradiance = scale * pow(png_rgb, gamma)",
+ "lightmaps": {
+  "house_shared": {
+   "image": "lm_shared.png",
+   "scale": 0.33629,
+   "gamma": 2.2,
+   "uv": "UVLight (TEXCOORD_1)"
+  },
+  "stage_0": {
+   "image": "lm_stage_0.png",
+   "scale": 0.34722,
+   "gamma": 2.2,
+   "uv": "UVLight (TEXCOORD_1)"
+  },
+  "stage_1": {
+   "image": "lm_stage_1.png",
+   "scale": 0.34413,
+   "gamma": 2.2,
+   "uv": "UVLight (TEXCOORD_1)"
+  },
+  "stage_3": {
+   "image": "lm_stage_3.png",
+   "scale": 0.34613,
+   "gamma": 2.2,
+   "uv": "UVLight (TEXCOORD_1)"
+  },
+  "stage_5": {
+   "image": "lm_stage_5.png",
+   "scale": 0.34152,
+   "gamma": 2.2,
+   "uv": "UVLight (TEXCOORD_1)"
+  }
+ }
+}

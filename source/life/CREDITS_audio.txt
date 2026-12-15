@@ -1,0 +1,140 @@
+AUDIO CREDITS (PM-SETU film)
+All audio below is CC0 or public domain. No attribution is legally required; credited here as a courtesy.
+Converted, trimmed, layered and loudness-normalised for this project.
+
+music_morning.m4a  (99.27 s)
+  Title:   Bansuri sample E bass
+  Author:  Prithoo (Wikimedia Commons user; credited as "own work")
+  Source:  https://commons.wikimedia.org/wiki/File:Bansuri_sample_E_bass.ogg
+  Licence: Public domain (PD-self: author released it to the public domain worldwide, Wikimedia Commons)  <https://commons.wikimedia.org/wiki/Template:PD-self>
+
+music_hope.m4a  (222.0 s)
+  Title:   Ambiant Hope
+  Author:  Komiku
+  Source:  https://commons.wikimedia.org/wiki/File:Komiku_-_10_-_Ambiant_Hope.ogg
+  Licence: CC0 1.0 Universal (Wikimedia Commons)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+amb_birds.m4a  (42.0 s)
+  Title:   Birds Waking #1 + Redvented Bulbul + House Sparrow (layered)
+  Author:  Joseph SARDIN (BigSoundBank); Gypsypkd (Wikimedia Commons)
+  Source:  https://bigsoundbank.com/awakening-birds-s0222.html
+  Licence: CC0 1.0 (Birds Waking #1) + Public domain PD-self (bulbul, sparrow)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+amb_river.m4a  (40.0 s)
+  Title:   Sea and river wave sounds (VistulaShort)
+  Author:  RandomMind
+  Source:  https://opengameart.org/content/sea-and-river-wave-sounds
+  Licence: CC0 1.0 Universal (OpenGameArt)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+amb_wind.m4a  (42.0 s)
+  Title:   Wind in Tall Grass
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/wind-in-tall-grass-s0908.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+amb_workshop.m4a  (40.0 s)
+  Title:   Industry Workshop + Table saw, empty + Servomotor 1 & 3 (layered)
+  Author:  Joseph SARDIN (BigSoundBank)
+  Source:  https://bigsoundbank.com/industry-workshop-s0503.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+  Also:    https://bigsoundbank.com/servomotor-1-180-1-s2911.html https://bigsoundbank.com/servomotor-3-180-1-s2931.html https://bigsoundbank.com/table-saw-empty-s1135.html
+
+sfx_rooster.m4a  (10.33 s)
+  Title:   Cockerel: First song
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/cockerel-first-song-s0955.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_temple_bell.m4a  (18.14 s)
+  Title:   ghanta leather mallet 2015-05-16
+  Author:  the_very_Real_Horst (via Freesound, transferred to Commons)
+  Source:  https://commons.wikimedia.org/wiki/File:274316_the-very-real-horst_ghanta-leather-mallet-2015-05-16.wav
+  Licence: CC0 1.0 Universal (Wikimedia Commons)  <https://creativecommons.org/publicdomain/zero/1.0/>
+  Also:    https://freesound.org/people/the_very_Real_Horst/sounds/274316/
+
+sfx_handpump.m4a  (19.82 s)
+  Title:   Manual water pump and metal bucket
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/manual-water-pump-and-metal-bucket-s0542.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_bicycle_bell.m4a  (2.44 s)
+  Title:   Bell Bike #5
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/bell-bike-5-s1102.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_kettle.m4a  (10.42 s)
+  Title:   Boiling water being poured into a mug for tea
+  Author:  cori (pdsounds.org)
+  Source:  https://commons.wikimedia.org/wiki/File:Boiling_water_being_poured_into_a_mug_for_tea.ogg
+  Licence: Public domain (PD-author, released worldwide by its author via pdsounds.org; Wikimedia Commons)  <https://commons.wikimedia.org/wiki/Template:PD-author>
+
+sfx_cooker.m4a  (12.0 s)
+  Title:   Pressure cooker
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/pressure-cooker-s0805.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_motorbike.m4a  (4.9 s)
+  Title:   Scooter Passage
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/scooter-passage-s0533.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_tractor.m4a  (20.0 s)
+  Title:   Tractor #1
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/tractor-1-s0132.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_radio.m4a  (8.0 s)
+  Title:   Radio Interference #1
+  Author:  DenisChardonnet (BigSoundBank)
+  Source:  https://bigsoundbank.com/radio-interference-1-s0310.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_shutter.m4a  (17.23 s)
+  Title:   Manual roller shutter, opening out. #1
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/manual-roller-shutter-opening-out-1-s2470.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_pen.m4a  (15.0 s)
+  Title:   Writing with inkpen
+  Author:  stephan (pdsounds.org)
+  Source:  https://commons.wikimedia.org/wiki/File:Writing_with_inkpen.ogg
+  Licence: Public domain (PD-author, released worldwide by its author via pdsounds.org; Wikimedia Commons)  <https://commons.wikimedia.org/wiki/Template:PD-author>
+
+sfx_page.m4a  (11.96 s)
+  Title:   Pages that turn #1
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/pages-that-turn-s0493.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_coins.m4a  (3.38 s)
+  Title:   Shaking coins in palm
+  Author:  ezwa (pdsounds.org)
+  Source:  https://commons.wikimedia.org/wiki/File:Shaking_coins_in_palm.ogg
+  Licence: Public domain (PD-author, released worldwide by its author via pdsounds.org; Wikimedia Commons)  <https://commons.wikimedia.org/wiki/Template:PD-author>
+
+sfx_construction.m4a  (20.0 s)
+  Title:   Electric cement mixer #1 + Metal Interactions (layered)
+  Author:  Joseph SARDIN (BigSoundBank); qubodup (OpenGameArt)
+  Source:  https://bigsoundbank.com/electric-cement-mixer-1-s0946.html
+  Licence: CC0 1.0 (both sources)  <https://creativecommons.org/publicdomain/zero/1.0/>
+  Also:    https://opengameart.org/content/metal-interactions
+
+sfx_footsteps.m4a  (20.0 s)
+  Title:   Footsteps on Gravels #4
+  Author:  Joseph SARDIN & Axeline T.
+  Source:  https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+sfx_train.m4a  (3.88 s)
+  Title:   Train Horn #3
+  Author:  Joseph SARDIN
+  Source:  https://bigsoundbank.com/train-horn-3-s2847.html
+  Licence: CC0 1.0 Universal (BigSoundBank "Free and royalty-free"; see https://bigsoundbank.com/license.html)  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+Additional sounds: Joseph SARDIN - BigSoundBank.com (CC0).

@@ -611,7 +611,7 @@ const GX = new Float32Array(unshuffle(chunk(T.GX), 4).buffer), GY = new Float32A
         }`);
     mat.userData.shader = sh;
   };
-  const terrain = new THREE.Mesh(bg, mat); terrain.receiveShadow = true; terrain.castShadow = true;
+  const terrain = new THREE.Mesh(bg, mat); terrain.name = 'terrain'; terrain.receiveShadow = true; terrain.castShadow = true;
   scene.add(terrain);
 }
 
@@ -1067,16 +1067,19 @@ const GRADE0 = { wb: [1, 1, 1], sat: 1.0, pow: 1.16, lsat: 1.2, sh: [0.96, 0.99,
 const gradeU0 = {
   tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) }, uExp: { value: 1 },
   uWB: { value: new THREE.Vector3() }, uSat: { value: 1 }, uPow: { value: 1 }, uLSat: { value: 1 }, uSh: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() },
-  uOlive: { value: 0 }, uDehaze: { value: 0 }, uClar: { value: 0 }, uND: { value: 0 }, uVig: { value: 0 }, uLutK: { value: 1 }, tLut: { value: null },
-  uCon: { value: 0 }, uBlk: { value: 0 }, uSky: { value: 0 }, uFlare: { value: 0 }, uHal: { value: 0 }, uGrain: { value: 1 }, uSunUV: { value: new THREE.Vector2(.5, 2) }, uSunOn: { value: 0 }, uAspect: { value: 1 },
+  uOlive: { value: 0 }, uDehaze: { value: 0 }, uClar: { value: 0 }, uND: { value: 0 }, uVig: { value: 0 }, uLutK: { value: 1 }, tLut: { value: null }, tLut2: { value: null }, uLutMix: { value: 0 },
+  uCon: { value: 0 }, uBlk: { value: 0 }, uSky: { value: 0 }, uFlare: { value: 0 }, uHal: { value: 0 }, uGrain: { value: 1 }, uSunUV: { value: new THREE.Vector2(.5, 2) }, uSunOn: { value: 0 }, uAspect: { value: 1 }, uCalm: { value: 1 },
 };
 const grade = new ShaderPass({
   uniforms: gradeU0,
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uExp, uDehaze, uSat, uPow, uLSat, uOlive, uClar, uND, uVig, uLutK, uCon, uBlk, uSky, uFlare, uHal, uGrain, uSunOn, uAspect; uniform vec2 uRes, uSunUV;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uExp, uDehaze, uSat, uPow, uLSat, uOlive, uClar, uND, uVig, uLutK, uCon, uBlk, uSky, uFlare, uHal, uGrain, uSunOn, uAspect, uCalm; uniform vec2 uRes, uSunUV;
     uniform vec3 uWB, uSh, uHi;
     #ifdef USE_LUT
     uniform highp sampler3D tLut;
+    #endif
+    #ifdef LOG_LUT
+    uniform highp sampler3D tLut2; uniform float uLutMix;   // the next scene's look, for a dissolve between looks
     #endif
     varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -1096,6 +1099,13 @@ const grade = new ShaderPass({
       float l = lum(c); c = l + uLSat * (c - l);
       c = pow(max(outset * c, 0.0), vec3(2.2));
       return clamp(fromRec2020 * c, 0.0, 1.0);
+    }
+    // ARRI LogC3 (EI 800) in Alexa Wide Gamut 3: the camera-log the footage for grading is written in (?log), and what a
+    // looks graded on that footage expect (data/grade/*.lut16)
+    vec3 logc3(vec3 c){
+      const mat3 toAWG = mat3(0.631321, 0.036820, 0.017370, 0.270801, 0.793037, 0.148789, 0.097878, 0.170143, 0.833841);   // Rec.709 -> AWG3 (columns)
+      c = max(toAWG * c, 0.0);
+      return mix(5.367655 * c + 0.092809, 0.247190 * log(5.555556 * c + 0.052272) / log(10.0) + 0.385537, step(0.010591, c));
     }
     vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
     void main(){
@@ -1125,7 +1135,7 @@ const grade = new ShaderPass({
       c *= mix(vec3(1.0), uSh, 1.0 - smoothstep(-3.2, -0.4, ev)) * mix(vec3(1.0), uHi, smoothstep(-0.2, 2.2, ev));
       // earthy palette: pull pure greens toward olive, calm over-blue skies
       float gEx = max(c.g - max(c.r, c.b), 0.0); c.g -= gEx * uOlive; c.r += gEx * uOlive * 0.35;
-      float bEx = max(c.b - max(c.r, c.g), 0.0); c.b -= bEx * 0.12; c.g += bEx * 0.04;
+      float bEx = max(c.b - max(c.r, c.g), 0.0); c.b -= bEx * 0.12 * uCalm; c.g += bEx * 0.04 * uCalm;
       // cinematic contrast in log light around middle grey: more range before AgX folds it back (deep shade, hot sun)
       if (uCon > 0.0) { float Lc = max(lum(c), 1e-6); c *= pow(Lc / 0.18, uCon); }
       // sun-relative sky grad: cool the upper sky away from the sun so the warm glow has something to sit against
@@ -1150,9 +1160,16 @@ const grade = new ShaderPass({
       }
       // graduated ND on the bright upper frame: holds sky colour and separates the roofline
       c *= exp2(-uND * smoothstep(0.42, 1.0, vUv.y) * smoothstep(0.35, 1.6, L));
+      #if defined(LOG_OUT)
+      gl_FragColor = vec4(logc3(c), 1.0); return;   // flat camera log for the colourist: no look, no vignette, no grain
+      #elif defined(LOG_LUT)
+      c = logc3(c);   // the colourist's grade for this scene: a log-in / display-out LUT that replaces AgX and the base look
+      { vec3 lc = clamp(c, 0.0, 1.0) * ((LUT_N - 1.0) / LUT_N) + 0.5 / LUT_N; c = mix(texture(tLut, lc).rgb, texture(tLut2, lc).rgb, uLutMix); }
+      #else
       c = srgb(agx(c));
       #ifdef USE_LUT
       { vec3 lc = clamp(c, 0.0, 1.0) * ((LUT_N - 1.0) / LUT_N) + 0.5 / LUT_N; c = mix(c, texture(tLut, lc).rgb, uLutK); }   // sample texel centres
+      #endif
       #endif
       // vignette + fine grain (also dithers the sky gradient)
       c = max(c - uBlk, 0.0) / (1.0 - uBlk);   // print black point
@@ -1164,6 +1181,52 @@ const grade = new ShaderPass({
 });
 composer.addPass(grade);
 const gradeU = grade.uniforms;   // ShaderPass keeps its own copy
+// log modes. ?log: flat ARRI LogC3/AWG3 footage for grading (tools/log-capture.mjs). Otherwise the colourist's grade:
+// one log-in / display-out LUT per scene group ("looks", graded in Premiere on that footage, packed by
+// tools/pack-looks.mjs from source/grade/*.cube). A look replaces AgX and the base look; the stops' own trims stay on top,
+// exactly as they were in the footage. ?loglut=<.cube url> tries one LUT everywhere; ?nolut shows the engine's own look.
+const GRADE_LOOKS = ['dawn', 'ghat', 'day', 'workshop', 'lab', 'bridge'];   // data/grade/<look>.lut16
+const LOGM = Q.has('log') ? 'out' : Q.has('nolut') || Q.has('lut') ? null : 'lut';
+if (LOGM === 'out') { grade.material.defines.LOG_OUT = ''; grade.material.needsUpdate = true; }   // (LOG_LUT goes on once a look is in)
+const lookData = {};   // look -> Promise<Float32Array> (RGBA, 33³). Shared with the lab, whose own three.js makes its own textures.
+function lookLoad(k) {
+  return lookData[k] ||= (Q.get('loglut')
+    ? new LUTCubeLoader().loadAsync(Q.get('loglut')).then(r => { if (r.size !== 33) throw new Error('loglut must be 33³'); return r.texture3D.image.data; })
+    : fetch(`data/grade/${k}.lut16`).then(r => { if (!r.ok) throw new Error(`look ${k}: ${r.status}`); return r.arrayBuffer(); }).then(b => {
+        const u = new Uint16Array(b), f = new Float32Array(u.length / 3 * 4);
+        for (let i = 0, j = 0; i < u.length; i += 3, j += 4) { f[j] = u[i] / 65535; f[j + 1] = u[i + 1] / 65535; f[j + 2] = u[i + 2] / 65535; f[j + 3] = 1; }
+        return f;
+      }));
+}
+window.__gradeLooks = LOGM === 'lut' ? { load: lookLoad, n: 33 } : null;   // read by lab.js
+const lookTex = {}; let lookNow = null, lookFade = null, lookSeq = 0;
+function lookTexture(k, f) {
+  if (lookTex[k]) return lookTex[k];
+  const t = lookTex[k] = new THREE.Data3DTexture(f, 33, 33, 33);
+  t.type = THREE.FloatType; t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+}
+// switch the village to a scene's look: at a cut (secs 0) or as a dissolve. Resolves false when looks are off.
+function gradeLook(k, secs = 0) {
+  if (LOGM !== 'lut' || !GRADE_LOOKS.includes(k)) return Promise.resolve(false);
+  const req = ++lookSeq;
+  return lookLoad(k).then(f => {
+    if (req !== lookSeq) return false;   // a later call won
+    const t = lookTexture(k, f), D = grade.material.defines, first = !('LOG_LUT' in D);
+    if (lookFade) { gradeU.tLut.value = gradeU.tLut2.value; lookFade = null; }   // finish a dissolve in progress
+    if (first || !secs) { gradeU.tLut.value = gradeU.tLut2.value = t; gradeU.uLutMix.value = 0; }
+    else if (k !== lookNow) { gradeU.tLut2.value = t; gradeU.uLutMix.value = 0; lookFade = { t: 0, dur: secs }; }
+    lookNow = k;
+    if (first) { Object.assign(D, { USE_LUT: '', LOG_LUT: '', LUT_N: '33.0' }); grade.material.needsUpdate = true; }
+    return true;
+  }).catch(e => { console.warn(e); return false; });
+}
+function tickLook(dt) {
+  if (!lookFade) return;
+  lookFade.t = Math.min(1, lookFade.t + dt / lookFade.dur); const x = lookFade.t; gradeU.uLutMix.value = x * x * (3 - 2 * x);
+  if (x >= 1) { gradeU.tLut.value = gradeU.tLut2.value; gradeU.uLutMix.value = 0; lookFade = null; }
+}
+if (LOGM === 'lut') GRADE_LOOKS.forEach(k => lookLoad(k).catch(() => {}));   // 1.3 MB in all: every cut then switches on its frame
 const gradeNow = structuredClone(GRADE0), gradeTo = structuredClone(GRADE0);
 const CINE = { mist: 1, shaft: 1, spread: 1 };   // read by realism.js (river mist, god rays)
 const _sunW = new THREE.Vector3(), _camD = new THREE.Vector3();
@@ -1180,17 +1243,19 @@ function applyGrade(k) {    // ease the live grade toward the stop's target (k =
     if (Array.isArray(a)) for (let i = 0; i < 3; i++) a[i] += (b[i] - a[i]) * k; else gradeNow[key] = a + (b - a) * k;
   }
   const g = gradeNow, n = v => { const l = lumOf(v); return [v[0] / l, v[1] / l, v[2] / l]; };
-  gradeU.uWB.value.fromArray(n(g.wb)); gradeU.uSh.value.fromArray(n(g.sh)); gradeU.uHi.value.fromArray(n(g.hi));
-  gradeU.uSat.value = g.sat; gradeU.uPow.value = g.pow; gradeU.uLSat.value = g.lsat; gradeU.uOlive.value = g.olive; gradeU.uDehaze.value = g.dehaze;
+  const rel = (v, b) => LOGM ? v.map((x, i) => x / b[i]) : v;   // log: only each stop's difference from the base look
+  gradeU.uWB.value.fromArray(n(g.wb)); gradeU.uSh.value.fromArray(n(rel(g.sh, GRADE0.sh))); gradeU.uHi.value.fromArray(n(rel(g.hi, GRADE0.hi)));
+  gradeU.uCalm.value = LOGM ? 0 : 1;
+  gradeU.uSat.value = LOGM ? g.sat / GRADE0.sat : g.sat; gradeU.uPow.value = g.pow; gradeU.uLSat.value = g.lsat; gradeU.uOlive.value = LOGM ? Math.max(0, g.olive - GRADE0.olive) : g.olive; gradeU.uDehaze.value = g.dehaze;
   gradeU.uClar.value = g.clar; gradeU.uND.value = g.nd; gradeU.uVig.value = g.vig; gradeU.uLutK.value = g.lut;
   gradeU.uCon.value = g.con; gradeU.uBlk.value = g.blk; gradeU.uSky.value = g.sky; gradeU.uFlare.value = g.flare; gradeU.uHal.value = g.hal; gradeU.uGrain.value = g.grain;
   scene.fog.density = 0.00085 * g.fog; bloom.strength = 0.26 * g.bloom; CINE.mist = g.mist; CINE.shaft = g.shaft; CINE.spread = g.spread;
 }
 applyGrade(1);
-// optional creative LUT (33³ .cube exported from Premiere Lumetri / Resolve), applied in display space: ?lut=<url> or GRADE_LUT
-const GRADE_LUT = 'data/grade.cube';   // the Premiere/Lumetri grade, fitted from graded stills by tools/fit-lut.mjs
-const lutUrl = Q.get('lut') || GRADE_LUT;
-if (lutUrl && !Q.has('nolut')) new LUTCubeLoader().loadAsync(lutUrl).then(r => {
+// a display-space creative LUT on top of the engine's own look, to try one: ?lut=<33³ .cube url> (turns the looks off).
+// (data/grade.cube, fitted from graded stills before the log footage existed, is kept for that: ?lut=data/grade.cube)
+const lutUrl = Q.get('lut');
+if (lutUrl && !LOGM) new LUTCubeLoader().loadAsync(lutUrl).then(r => {
   gradeU.tLut.value = r.texture3D; grade.material.defines.USE_LUT = ''; grade.material.defines.LUT_N = (r.size || 33).toFixed(1); grade.material.needsUpdate = true;
 }).catch(e => console.warn('grade LUT failed', e));
 // a clean frame of the current view (no LUT) for grading in Premiere/Resolve: window.__v.saveFrame()
@@ -1205,16 +1270,16 @@ sizeAll();
 
 // ---------------------------------------------------------------- camera stops + controls
 const STOPS = {
-  riverbank: { label: 'Riverbank', p: [54, -30, 1.9], t: [6, 6, 6.8], fov: 40, ext: 150, ev: 1.0, g: { wb: [1.02, 1, 0.97] } },
+  riverbank: { look: 'day', label: 'Riverbank', p: [54, -30, 1.9], t: [6, 6, 6.8], fov: 40, ext: 150, ev: 1.0, g: { wb: [1.02, 1, 0.97] } },
   // a film sunrise: rays held round the sun (no veil), log contrast, cool sky away from a hot sun, anamorphic flare, halation, grain
-  ghat: { label: 'Ghat at sunrise', p: [12.5, 1.5, 5.45], t: [120, -32, 9.5], fov: 48, ext: 140, ev: 0.62,
+  ghat: { look: 'ghat', label: 'Ghat at sunrise', p: [12.5, 1.5, 5.45], t: [120, -32, 9.5], fov: 48, ext: 140, ev: 0.62,
     g: { wb: [1.04, 1, 0.94], sat: 1.05, pow: 1.12, lsat: 1.25, sh: [0.86, 0.97, 1.16], hi: [1.14, 1, 0.82], olive: 0.12, clar: 0.32, nd: 0.7, vig: 0.5,
          con: 0.45, blk: 0.025, sky: 0.9, flare: 1, hal: 1, grain: 1.6, fog: 0.4, mist: 0.6, bloom: 1.1, shaft: 0.6, spread: 0 } },
-  street: { label: 'Main street', p: [-10.6, -62, 5.35], t: [-10.4, 10, 6.6], fov: 50, ext: 120, ev: 1.8, g: { wb: [1.03, 1, 0.95], sh: [1, 1, 1], pow: 1.08 } },
-  piers: { label: 'Unfinished bridge', p: [24, 28, 4.8], t: [88, 62, 4.5], fov: 42, ext: 140, g: { wb: [1.03, 1, 0.95] } },
-  fields: { label: 'Fields', p: [-112, -66, 5.6], t: [-170, -100, 3.2], fov: 44, ext: 140, g: { olive: 0.06, lsat: 1.15 } },
-  iti: { label: 'ITI Lab', p: [-34, -6, 6.5], t: [-80, -22, 5.5], fov: 36, ext: 120, ev: 1.05, g: { wb: [1.02, 1, 0.97] } },
-  aerial: { label: 'Aerial', p: [-150, -230, 110], t: [25, 10, 0], fov: 38, ext: 260, g: { dehaze: 0.05, pow: 1.22, clar: 0.18, nd: 0.3 } },
+  street: { look: 'dawn', label: 'Main street', p: [-10.6, -62, 5.35], t: [-10.4, 10, 6.6], fov: 50, ext: 120, ev: 1.8, g: { wb: [1.03, 1, 0.95], sh: [1, 1, 1], pow: 1.08 } },
+  piers: { look: 'day', label: 'Unfinished bridge', p: [24, 28, 4.8], t: [88, 62, 4.5], fov: 42, ext: 140, g: { wb: [1.03, 1, 0.95] } },
+  fields: { look: 'day', label: 'Fields', p: [-112, -66, 5.6], t: [-170, -100, 3.2], fov: 44, ext: 140, g: { olive: 0.06, lsat: 1.15 } },
+  iti: { look: 'day', label: 'ITI Lab', p: [-34, -6, 6.5], t: [-80, -22, 5.5], fov: 36, ext: 120, ev: 1.05, g: { wb: [1.02, 1, 0.97] } },
+  aerial: { look: 'day', label: 'Aerial', p: [-150, -230, 110], t: [25, 10, 0], fov: 38, ext: 260, g: { dehaze: 0.05, pow: 1.22, clar: 0.18, nd: 0.3 } },
 };
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true; orbit.dampingFactor = 0.08; orbit.maxPolarAngle = PI * 0.495; orbit.zoomSpeed = 0.6;
@@ -1236,6 +1301,7 @@ function goStop(key, instant = false) {
   const p = toThree(...s.p), t = toThree(...s.t);
   evTarget = s.ev || 1.0;
   Object.assign(gradeTo, structuredClone(GRADE0), s.g || {});
+  if (s.look) gradeLook(s.look, instant ? 0 : 1.6);
   if (instant || (camera.position.distanceToSquared(p) < .0001 && orbit.target.distanceToSquared(t) < .0001)) {
     fly = null; camera.position.copy(p); orbit.target.copy(t); camera.fov = s.fov; camera.updateProjectionMatrix(); orbit.update();
     renderer.toneMappingExposure = evTarget; gradeU.uExp.value = evTarget; applyGrade(1);
@@ -1317,15 +1383,17 @@ function smokeMaterial(col) {
   });
 }
 function addSmoke(xb, yb, zb, kind) {
-  const n = kind === 'stack' ? 26 : 12, src = { p: toThree(xb, yb, zb), kind, parts: [] };
+  // stack: the factory chimney; chulha: a cooking fire; hearth: a winter-morning kitchen fire whose smoke rises a few metres
+  // and then flattens into a drifting layer under the cold air (life.js adds these over the houses)
+  const n = kind === 'stack' ? 26 : kind === 'hearth' ? 16 : 12, src = { p: toThree(xb, yb, zb), kind, parts: [], on: true, k: 1 };
   const col = (kind === 'stack' ? new THREE.Color().setRGB(0.78, 0.74, 0.69) : new THREE.Color().setRGB(0.62, 0.65, 0.70)).multiplyScalar(1.15);
   const g = new THREE.PlaneGeometry(1, 1);
   src.aP = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); src.aA = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
   src.aP.setUsage(THREE.DynamicDrawUsage); src.aA.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', src.aP); g.setAttribute('aA', src.aA);
   const mat = smokeMaterial(col); mat.uniforms.map.value = smokeTex;
   const mesh = new THREE.InstancedMesh(g, mat, n); mesh.frustumCulled = false; mesh.userData.noReflect = true; scene.add(mesh);
-  for (let i = 0; i < n; i++) src.parts.push({ age: i / n * (kind === 'stack' ? 26 : 14), rot: Math.random() * 6.28 });
-  smokeSources.push(src);
+  for (let i = 0; i < n; i++) src.parts.push({ age: i / n * (kind === 'stack' ? 26 : kind === 'hearth' ? 30 : 14), rot: Math.random() * 6.28 });
+  src.mesh = mesh; smokeSources.push(src); return src;
 }
 for (const c of lay.chimneys) addSmoke(c[0], c[1], c[2] - 0.5, 'stack');
 for (const [x, y] of [[-47, -118], [-50, -70], [-46, 70], [-49, 118], [-44, -2], [8, 112], [6, -112]]) addSmoke(x + 1.2, y + 1.5, groundAt(x, y) + 4.4, 'chulha');
@@ -1383,14 +1451,25 @@ scene.add(birds);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _n = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _w = new THREE.Vector3();
 function updateAtmos(dt, t) {
   for (const src of smokeSources) {
-    const life = src.kind === 'stack' ? 26 : 14;
+    const life = src.kind === 'stack' ? 26 : src.kind === 'hearth' ? 30 : 14;
+    src.k += ((src.on ? 1 : 0) - src.k) * Math.min(1, dt * 0.6); src.mesh.visible = src.k > 0.01;   // fires are lit and put out gently
+    if (!src.mesh.visible) continue;
+    if (src.kind === 'hearth') {
+      src.parts.forEach((u, i) => {
+        u.age = (u.age + dt) % life; const a = u.age / life, up = Math.min(1, u.age / 7);   // 7 s to climb, then it spreads
+        _p.copy(src.p).addScaledVector(WIND, u.age * (0.25 + 0.9 * a)).add(_w.set(Math.sin(u.rot + t * .2) * a * 3, (1 - (1 - up) * (1 - up)) * 6.5 + a * 1.2, Math.cos(u.rot * 1.3 + t * .17) * a * 2));
+        src.aP.setXYZW(i, _p.x, _p.y, _p.z, 0.9 + a * a * 16 + up * 2);
+        src.aA.setXY(i, Math.min(1, a * 10) * (1 - a) * (0.42 - 0.22 * a) * src.k, u.rot + a * 0.4);
+      });
+      src.aP.needsUpdate = src.aA.needsUpdate = true; continue;
+    }
     src.parts.forEach((u, i) => {
       u.age = (u.age + dt) % life; const a = u.age / life;
       const rise = src.kind === 'stack' ? 3.2 : 0.9;
       _p.copy(src.p).addScaledVector(WIND, u.age * (0.4 + a)).add(_w.set(Math.sin(u.rot + t * .3) * a * 2, u.age * rise * (1 - a * .45), 0));
       const sz = (src.kind === 'stack' ? 3 : 0.8) + a * (src.kind === 'stack' ? 26 : 6);
       src.aP.setXYZW(i, _p.x, _p.y, _p.z, sz);
-      src.aA.setXY(i, Math.min(1, a * 8) * (1 - a) * (src.kind === 'stack' ? 0.7 : 0.38), u.rot + a * 0.6);
+      src.aA.setXY(i, Math.min(1, a * 8) * (1 - a) * (src.kind === 'stack' ? 0.7 : 0.38) * src.k, u.rot + a * 0.6);
     });
     src.aP.needsUpdate = src.aA.needsUpdate = true;
   }
@@ -1466,7 +1545,7 @@ function frame() {
     if (fly.t >= 1) fly = null;
   }
   renderer.toneMappingExposure += (evTarget - renderer.toneMappingExposure) * Math.min(1, dt * 1.5);
-  gradeU.uExp.value = renderer.toneMappingExposure; applyGrade(Math.min(1, dt * 1.5)); placeSunUV(); DOF.tick(); if (saveReq) gradeU.uLutK.value = 0;
+  gradeU.uExp.value = renderer.toneMappingExposure; applyGrade(Math.min(1, dt * 1.5)); tickLook(dt); placeSunUV(); DOF.tick(); if (saveReq) gradeU.uLutK.value = 0;
   { // near plane follows height above ground: far more depth precision where it matters
     const agl = camera.position.y - Math.max(0, groundAt(camera.position.x, -camera.position.z));
     const want = THREE.MathUtils.clamp(agl * 0.22, 0.4, 25);
@@ -1504,6 +1583,7 @@ function frame() {
 // You walk into it yourself: as the student, or in Walk mode. Passing through the liquid hands over to the splat lab (lab.js,
 // Gaussian-Splat-Lite), which starts on the far side of the portal. No snapshot, no camera push, no zoom.
 let paused = false, labOpen = false, portal = null;
+Object.defineProperty(window, '__labOpen', { get: () => labOpen });   // read by tools/log-capture.mjs to cut clips
 // Portal glass is real transmission: three.js r170 redraws everything behind it into a full-size, 4x MSAA target each frame
 // (newer three.js has transmissionResolutionScale for this). Seen through rippled liquid, a half-size target without MSAA
 // looks the same at a quarter of the cost. The target is recognised as it is created (1x1, mipmapped, 4 samples). ?fulltx: off.
@@ -1610,9 +1690,10 @@ function prefetchLab() {
     fetch(`lab/mesh/${n}.bin`).catch(() => {});
   }
 }
-window.__v = { THREE, scene, camera, goStop, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
+window.__v = { THREE, scene, camera, goStop, gradeLook, looks: () => lookNow, toThree, orbit, renderer, composer, frame, enterLab, goToPortal, stops: STOPS, groundAt, colliders: lay.colliders, sunDir, ktx2,
   saveFrame, gradeNow, gradeTo, applyGrade, gradeU,
-  effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE, life: LIFE, dof: DOF };
+  effects: { grade, bloom, ao, beauty, water, ui, placeShadow, environment: envMap }, cine: CINE, life: LIFE, dof: DOF,
+  addSmoke, smokeSources, uTime, lay };
 // fetch the later modules while the campus installs, rather than one after another
 const realismM = Q.has('noRealism') ? null : import('./realism.js'), aaaM = Q.has('noAAA') ? null : import('./aaa.js');
 const playerM = RENDER || Q.has('noPlayer') ? null : import('./player.js');
@@ -1629,6 +1710,10 @@ if (!RENDER && !Q.has('noPlayer') && portal) {
     .catch(err => { console.warn('Player unavailable', err); pb.remove(); return null; });
 }
 if (aaaM) window.__v.aaa = (await aaaM).install();
+// a lived-in village (life.js: shops, stalls, vehicles, kitchen smoke, wall paintings) and Ravi's home that grows with
+// the family's income (economy.js); both optional: ?noLife, ?noEconomy
+if (!Q.has('noLife')) { try { window.__v.village = await (await import('./life.js')).installLife(window.__v); } catch (err) { console.warn('Village life unavailable', err); } }
+if (!Q.has('noEconomy')) { try { window.__v.econ = await (await import('./economy.js')).installEconomy(window.__v); } catch (err) { console.warn('Economy unavailable', err); } }
 // story mode: one button plays the whole film (story.js), once the student can walk
 if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v)).catch(err => console.warn('Story unavailable', err));
 if (STOPS[Q.get('shot')]) goStop(Q.get('shot'), true);

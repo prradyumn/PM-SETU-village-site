@@ -1,0 +1,10 @@
+{
+ "handpump": {
+  "file": "handpump.mp4",
+  "dur": 4
+ },
+ "kettle": {
+  "file": "kettle.mp4",
+  "dur": 4.5
+ }
+}

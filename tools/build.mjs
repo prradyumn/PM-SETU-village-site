@@ -1,6 +1,6 @@
 // Builds the web assets the page loads (data/, tex/, lab/) from the originals in source/.
 //   cd tools && npm install && npm run build            (all steps)
-//   node build.mjs world sky tex lab splats campus player   (some steps)
+//   node build.mjs world sky tex lab splats campus player life   (some steps)
 // Needs `basisu` (Basis Universal, `brew install basis_universal`) and `cwebp` on PATH.
 import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import os from 'os';
 import { execFile } from 'child_process'; import { promisify } from 'util';
@@ -327,5 +327,31 @@ async function buildLabWalk() {
   fs.writeFileSync(out('lab', 'mesh', 'walk.json'), JSON.stringify(outJ));
 }
 
-const S = { world: buildWorld, sky: buildSky, tex: buildTex, lab: buildLab, splats: buildSplats, campus: buildCampus, player: buildPlayer, labwalk: buildLabWalk };
+// ---------------------------------------------------------------- village life kit + Ravi's house (Blender, source/life) and the film's inserts
+// GLB -> textures resized to 1024 and re-encoded as WebP, meshopt geometry, gzip'd as .bin (the host serves no .glb)
+async function buildLife() {
+  const { io, EXTMeshoptCompression } = await gltfIO();
+  const { textureCompress } = await import('@gltf-transform/functions');
+  for (const [src, dst] of [['life_kit.glb', 'kit.bin'], ['ravi_house.glb', 'ravi_house.bin']]) {
+    const f0 = path.join(SRC, 'life', src); if (!fs.existsSync(f0)) { console.log('life: missing', src); continue; }
+    const doc = await io.read(f0);
+    // the house's Cycles lightmaps include the sun, which the village adds live: they're not used, so drop their UVs
+    for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) if (p.getAttribute('TEXCOORD_1')) p.setAttribute('TEXCOORD_1', null);
+    await doc.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 82 }));
+    await compressDoc(doc, EXTMeshoptCompression, { quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 8 });
+    const f = out('life', dst); fs.writeFileSync(f, zlib.gzipSync(Buffer.from(await io.writeBinary(doc)), { level: 9 }));
+    console.log('life', dst, kb(size(f0)), '->', kb(size(f)));
+  }
+  // (source/life/lm_*.png, the house's Cycles bakes, are not shipped: they include direct sun, which would light it twice)
+  // pre-rendered inserts: copied as they are, with their durations in a manifest the story reads
+  const ins = path.join(SRC, 'life', 'inserts'), man = {};
+  if (fs.existsSync(ins)) for (const n of fs.readdirSync(ins).filter(n => n.endsWith('.mp4'))) {
+    fs.copyFileSync(path.join(ins, n), out('assets', 'story', 'inserts', n));
+    const { stdout } = await run('/opt/homebrew/bin/ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(ins, n)]).catch(() => ({ stdout: '4' }));
+    man[n.replace('.mp4', '')] = { file: n, dur: +(+stdout).toFixed(2) };
+  }
+  if (Object.keys(man).length) { fs.writeFileSync(out('assets', 'story', 'inserts', 'inserts.json'), JSON.stringify(man, null, 1)); console.log('inserts', man); }
+}
+
+const S = { life: buildLife, world: buildWorld, sky: buildSky, tex: buildTex, lab: buildLab, splats: buildSplats, campus: buildCampus, player: buildPlayer, labwalk: buildLabWalk };
 for (const s of steps) { const t = Date.now(); await S[s](); console.log(`-- ${s} done in ${((Date.now() - t) / 1000).toFixed(1)}s`); }

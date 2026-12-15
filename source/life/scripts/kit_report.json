@@ -1,0 +1,605 @@
+{
+ "chai_stall": {
+  "tris": 6758,
+  "dims": [
+   2.9,
+   2.7,
+   2.43
+  ],
+  "mats": [
+   "alu",
+   "alu_sooty",
+   "bamboo",
+   "biscuit",
+   "brass",
+   "clay",
+   "decal_chai_board",
+   "glass",
+   "iron",
+   "milk",
+   "plastic_blue",
+   "plastic_orange",
+   "plastic_red",
+   "red_paint",
+   "rusk",
+   "rust",
+   "steel",
+   "tarp_blue",
+   "twine",
+   "wood",
+   "wood_dark",
+   "wood_raw"
+  ]
+ },
+ "kettle": {
+  "tris": 656,
+  "dims": [
+   0.27,
+   0.2,
+   0.29
+  ],
+  "mats": [
+   "alu",
+   "alu_sooty"
+  ]
+ },
+ "kulhad_stack": {
+  "tris": 1600,
+  "dims": [
+   0.21,
+   0.27,
+   0.17
+  ],
+  "mats": [
+   "clay"
+  ]
+ },
+ "lpg_cylinder": {
+  "tris": 1816,
+  "dims": [
+   0.96,
+   0.37,
+   0.74
+  ],
+  "mats": [
+   "brass",
+   "plastic_black",
+   "plastic_orange",
+   "red_paint",
+   "rust"
+  ]
+ },
+ "lpg_stove": {
+  "tris": 1452,
+  "dims": [
+   0.74,
+   0.4,
+   0.13
+  ],
+  "mats": [
+   "brass",
+   "plastic_black",
+   "steel"
+  ]
+ },
+ "chulha": {
+  "tris": 2488,
+  "dims": [
+   0.53,
+   0.84,
+   0.27
+  ],
+  "mats": [
+   "ash",
+   "bark",
+   "ember",
+   "mud",
+   "mud_soot",
+   "soot",
+   "wood_raw"
+  ]
+ },
+ "firewood_stack": {
+  "tris": 2240,
+  "dims": [
+   0.69,
+   1.21,
+   0.48
+  ],
+  "mats": [
+   "bark",
+   "wood_raw"
+  ]
+ },
+ "dung_cakes_wall": {
+  "tris": 2150,
+  "dims": [
+   1.96,
+   0.04,
+   1.18
+  ],
+  "mats": [
+   "dung"
+  ]
+ },
+ "dung_cake_stack": {
+  "tris": 3184,
+  "dims": [
+   1.52,
+   1.53,
+   1.55
+  ],
+  "mats": [
+   "dung"
+  ]
+ },
+ "charpai": {
+  "tris": 1948,
+  "dims": [
+   0.94,
+   1.92,
+   0.49
+  ],
+  "mats": [
+   "rope",
+   "twine",
+   "wood_dark"
+  ]
+ },
+ "monobloc_chair_white": {
+  "tris": 1900,
+  "dims": [
+   0.64,
+   0.63,
+   0.88
+  ],
+  "mats": [
+   "monobloc_white"
+  ]
+ },
+ "monobloc_chair_red": {
+  "tris": 1900,
+  "dims": [
+   0.64,
+   0.63,
+   0.88
+  ],
+  "mats": [
+   "monobloc_red"
+  ]
+ },
+ "bicycle_roadster": {
+  "tris": 4788,
+  "dims": [
+   0.63,
+   1.88,
+   1.04
+  ],
+  "mats": [
+   "black_paint",
+   "chrome",
+   "leather",
+   "plastic_black",
+   "plastic_red",
+   "rubber",
+   "steel",
+   "steel_dull"
+  ]
+ },
+ "motorbike_commuter": {
+  "tris": 6220,
+  "dims": [
+   0.77,
+   1.98,
+   1.49
+  ],
+  "mats": [
+   "alu",
+   "black_paint",
+   "chrome",
+   "glass",
+   "grey_paint",
+   "plastic_black",
+   "plastic_orange",
+   "plastic_red",
+   "rexine_black",
+   "rubber",
+   "steel",
+   "steel_dull",
+   "white_paint"
+  ]
+ },
+ "kirana_dressing": {
+  "tris": 6408,
+  "dims": [
+   3.4,
+   3.22,
+   2.56
+  ],
+  "mats": [
+   "bamboo",
+   "biscuit",
+   "brass",
+   "chilli",
+   "cloth_white",
+   "dal",
+   "decal_packets",
+   "decal_sachets",
+   "glass",
+   "iron",
+   "jute",
+   "onion",
+   "plastic_blue",
+   "plastic_cream",
+   "plastic_orange",
+   "plastic_red",
+   "ply",
+   "potato",
+   "rice",
+   "steel",
+   "steel_dull",
+   "tarp_blue",
+   "tomato",
+   "twine",
+   "wood",
+   "wood_dark",
+   "yellow_paint"
+  ]
+ },
+ "handcart_veg": {
+  "tris": 7016,
+  "dims": [
+   1.18,
+   2.4,
+   1.8
+  ],
+  "mats": [
+   "bamboo",
+   "basket",
+   "brass",
+   "brinjal",
+   "chrome",
+   "greens",
+   "iron",
+   "onion",
+   "potato",
+   "rubber",
+   "steel",
+   "steel_dull",
+   "tomato",
+   "twine",
+   "wood",
+   "wood_dark",
+   "wood_raw"
+  ]
+ },
+ "puncture_shop": {
+  "tris": 4181,
+  "dims": [
+   1.74,
+   1.25,
+   2.21
+  ],
+  "mats": [
+   "bark",
+   "decal_puncture_board",
+   "old_tyre_m",
+   "rubber",
+   "rust",
+   "steel_dull",
+   "tire_pump.001",
+   "water",
+   "wood",
+   "wood_dark"
+  ]
+ },
+ "matka_pair": {
+  "tris": 1608,
+  "dims": [
+   0.75,
+   0.37,
+   0.72
+  ],
+  "mats": [
+   "clay",
+   "clay_wet",
+   "iron",
+   "steel",
+   "twine"
+  ]
+ },
+ "steel_bucket": {
+  "tris": 722,
+  "dims": [
+   0.32,
+   0.32,
+   0.37
+  ],
+  "mats": [
+   "steel_dull",
+   "water"
+  ]
+ },
+ "plastic_drum_blue": {
+  "tris": 1800,
+  "dims": [
+   0.49,
+   0.48,
+   0.88
+  ],
+  "mats": [
+   "drum_blue"
+  ]
+ },
+ "clay_planter": {
+  "tris": 1852,
+  "dims": [
+   0.27,
+   0.26,
+   0.44
+  ],
+  "mats": [
+   "leaf",
+   "orange_paint",
+   "planter_clay",
+   "soil",
+   "stem"
+  ]
+ },
+ "e_rickshaw": {
+  "tris": 4030,
+  "dims": [
+   1.35,
+   2.57,
+   1.91
+  ],
+  "mats": [
+   "black_paint",
+   "chrome",
+   "glass",
+   "green_paint",
+   "plastic_black",
+   "plastic_red",
+   "rexine_black",
+   "rubber",
+   "steel",
+   "steel_dull",
+   "yellow_paint"
+  ]
+ },
+ "tractor": {
+  "tris": 6284,
+  "dims": [
+   1.92,
+   3.4,
+   2.14
+  ],
+  "mats": [
+   "black_paint",
+   "chrome",
+   "glass",
+   "grey_paint",
+   "plastic_black",
+   "plastic_red",
+   "red_tractor",
+   "rexine_black",
+   "rubber",
+   "steel_dull"
+  ]
+ },
+ "crawler_crane": {
+  "tris": 4848,
+  "dims": [
+   4.32,
+   20.75,
+   29.84
+  ],
+  "mats": [
+   "black_paint",
+   "glass",
+   "grey_paint",
+   "iron",
+   "yellow_crane"
+  ]
+ },
+ "form_traveller": {
+  "tris": 1088,
+  "dims": [
+   6.05,
+   8.7,
+   7.55
+  ],
+  "mats": [
+   "black_paint",
+   "concrete",
+   "galv",
+   "orange_paint",
+   "ply_film",
+   "rebar"
+  ]
+ },
+ "scaffold_bay": {
+  "tris": 1284,
+  "dims": [
+   2.5,
+   2.5,
+   4.2
+  ],
+  "mats": [
+   "bamboo",
+   "twine",
+   "wood_raw"
+  ]
+ },
+ "rebar_bundle": {
+  "tris": 1160,
+  "dims": [
+   6.13,
+   0.6,
+   0.33
+  ],
+  "mats": [
+   "iron",
+   "rebar",
+   "wood_raw"
+  ]
+ },
+ "shuttering_plywood_stack": {
+  "tris": 712,
+  "dims": [
+   2.51,
+   1.31,
+   0.27
+  ],
+  "mats": [
+   "concrete",
+   "ply",
+   "ply_film",
+   "wood_raw"
+  ]
+ },
+ "tulsi_chaura": {
+  "tris": 2888,
+  "dims": [
+   0.63,
+   0.63,
+   1.27
+  ],
+  "mats": [
+   "clay",
+   "geru",
+   "leaf",
+   "leaf_dark",
+   "leaf_tulsi",
+   "limewash",
+   "soil",
+   "soot",
+   "stem"
+  ]
+ },
+ "barber_chair_open": {
+  "tris": 1198,
+  "dims": [
+   0.46,
+   1.12,
+   2.2
+  ],
+  "mats": [
+   "barber_chair_wood",
+   "bark",
+   "cloth_white",
+   "iron",
+   "mirror",
+   "plastic_black",
+   "plastic_blue",
+   "steel",
+   "steel_dull",
+   "wood",
+   "wood_dark"
+  ]
+ },
+ "flag_pennant": {
+  "tris": 172,
+  "dims": [
+   1.0,
+   0.07,
+   3.6
+  ],
+  "mats": [
+   "bamboo",
+   "saffron_cloth",
+   "twine"
+  ]
+ },
+ "street_lamp_led": {
+  "tris": 434,
+  "dims": [
+   0.3,
+   1.8,
+   6.1
+  ],
+  "mats": [
+   "galv",
+   "grey_paint",
+   "led_emit",
+   "plastic_black",
+   "rust"
+  ]
+ },
+ "electric_meter_box": {
+  "tris": 514,
+  "dims": [
+   0.42,
+   0.09,
+   1.2
+  ],
+  "mats": [
+   "decal_meter_label",
+   "glass",
+   "iron",
+   "plastic_black",
+   "plastic_grey",
+   "plastic_red",
+   "ply",
+   "porcelain"
+  ]
+ },
+ "solar_panel_small": {
+  "tris": 442,
+  "dims": [
+   1.48,
+   0.95,
+   0.78
+  ],
+  "mats": [
+   "alu",
+   "galv",
+   "plastic_black",
+   "solar"
+  ]
+ },
+ "air_cooler": {
+  "tris": 2500,
+  "dims": [
+   0.71,
+   0.8,
+   1.23
+  ],
+  "mats": [
+   "cooler_pad",
+   "plastic_black",
+   "plastic_cream",
+   "plastic_grey",
+   "plastic_white",
+   "rust"
+  ]
+ },
+ "school_bag": {
+  "tris": 456,
+  "dims": [
+   0.3,
+   0.23,
+   0.43
+  ],
+  "mats": [
+   "cloth_bag",
+   "plastic_black",
+   "steel"
+  ]
+ },
+ "transistor_radio": {
+  "tris": 520,
+  "dims": [
+   0.32,
+   0.1,
+   0.55
+  ],
+  "mats": [
+   "chrome",
+   "leather",
+   "plastic_black",
+   "plastic_cream",
+   "steel_dull"
+  ]
+ }
+}

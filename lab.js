@@ -377,6 +377,9 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: STUDIO_GLSL + SIM_GLSL + fx.GRADE_GLSL + `
       uniform float uFluid, uT; varying vec2 vUv;
+      #ifdef LOG_LUT
+      uniform highp sampler3D tLogLut, tLogLut2; uniform float uLookMix;   // the old workshop's look and the new lab's
+      #endif
       void main(){
         vec2 uv = vUv; vec2 d = uv - 0.5; float r = length(d * vec2(uRes.x / uRes.y, 1.0));
         vec2 su = 0.5 + d * vec2(uRes.x / uRes.y, 1.0) * 0.16;          // the screen looks at the middle of the splash
@@ -401,8 +404,26 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
         c = labGrade(c, uv, uT);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
+        #ifdef LOG_OUT
+        gl_FragColor = vec4(logc3(c), 1.0);   // written as is, past the sRGB encode
+        #elif defined(LOG_LUT)
+        { vec3 lc = clamp(logc3(c), 0.0, 1.0) * ((LUT_N - 1.0) / LUT_N) + 0.5 / LUT_N;   // the colourist's log grade (display out)
+          float gr = fract(sin(dot(uv * 997. + floor(uT * 24.), vec2(12.9898, 78.233))) * 43758.5453) - .5;
+          gl_FragColor = vec4(mix(texture(tLogLut, lc).rgb, texture(tLogLut2, lc).rgb, uLookMix) + gr * uGrain * .6, 1.0); }
+        #endif
       }`,
+    defines: new URLSearchParams(location.search).has('log') ? { LOG_OUT: '' } : {},
   });
+  // the colourist's looks (index.html loads them; this three.js makes its own textures): group D for the old workshop,
+  // group E for the new lab, dissolving as the water sweeps the room over (transform)
+  Object.assign(compMat.uniforms, { tLogLut: { value: null }, tLogLut2: { value: null }, uLookMix: { value: startState === 'new' ? 1 : 0 } });
+  const looks = window.__gradeLooks;
+  if (looks && !compMat.defines.LOG_OUT) Promise.all(['workshop', 'lab'].map(k => looks.load(k))).then(([a, b]) => {
+    const tex = f => { const t = new THREE.Data3DTexture(f, looks.n, looks.n, looks.n); t.type = THREE.FloatType; t.format = THREE.RGBAFormat;
+      t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+    compMat.uniforms.tLogLut.value = tex(a); compMat.uniforms.tLogLut2.value = tex(b);
+    Object.assign(compMat.defines, { LOG_LUT: '', LUT_N: looks.n.toFixed(1) }); compMat.needsUpdate = true;
+  }).catch(e => console.warn('lab looks failed', e));
   const compScene = new THREE.Scene(); compScene.add(new THREE.Mesh(quadGeo, compMat));
 
   // ---------------------------------------------------------------- liquid portal (village -> lab)
@@ -544,12 +565,13 @@ export async function open({ host, onExit, onProgress, startState = 'old', entry
       wetContact.value.set(s, g);
       curtain.position.set(s, ROOM.h / 2 - 0.05, 0);
       curtainMat.uniforms.uA.value = sstep(0.0, 0.08, k) * (1.0 - sstep(0.92, 1.0, k));
+      compMat.uniforms.uLookMix.value = toNew ? sstep(0.25, 0.75, k) : 1 - sstep(0.25, 0.75, k);
       if (Math.random() < 0.5) sim.drop(0.05 + 0.9 * Math.random(), 0.1 + 0.85 * Math.random(), 0.03 + 0.02 * Math.random(), 0.18);
       const inRoom = Math.abs(camera.position.z) < ROOM.z1 && camera.position.y < ROOM.h;
       if (inRoom && !splashed && Math.abs(camera.position.x - s) < 0.35) { splashed = true; fluid = 1; sim.drop(0.5, 0.5, 0.06, 1.2); }
       if (k > 0.5 && titleEl.dataset.m !== (toNew ? 'n' : 'o')) { titleEl.dataset.m = toNew ? 'n' : 'o'; titleEl.textContent = toNew ? 'New ITI workshop' : 'Old ITI workshop'; titleEl.style.opacity = 1; }
     }, () => {
-      wetContact.value.y = 0; show(from, false); settle(to); curtain.visible = false; mode = toNew ? 'new' : 'old'; busy = false; sound?.zone('lab', mode);
+      wetContact.value.y = 0; show(from, false); settle(to); curtain.visible = false; mode = toNew ? 'new' : 'old'; compMat.uniforms.uLookMix.value = toNew ? 1 : 0; busy = false; sound?.zone('lab', mode);
       subEl.textContent = toNew ? 'Smart, safe and industry-ready: the same room after PM-SETU' : 'A well-kept conventional turner and fitter workshop today';
       refreshButtons();
     });

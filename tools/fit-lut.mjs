@@ -1,15 +1,18 @@
 // Fit a 33^3 .cube LUT from (original, graded) frame pairs: global polynomial prior + regularized lattice residual.
 // Premiere 2027 has no Lumetri "Export .cube", so the grade is measured instead: export the same frames graded.
 // usage (from tools/): node fit-lut.mjs [out=../data/grade.cube]   reads ../grade/frames/<n>.png and ../grade/graded/<n>0.png
+//        node fit-lut.mjs --log [out=../data/grade_log.cube]   the log footage: ../grade/log-fit/src/<n>.png and ../grade/log-fit/graded/<n>0.png
+//        (log-in / display-out: index.html applies it in place of AgX once GRADE_LOG_LUT points at it)
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url'; import sharp from 'sharp';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.join(HERE, '..', 'grade');
+const LOG = process.argv.includes('--log'), ARGS = process.argv.slice(2).filter(a => a !== '--log');
+const ROOT = path.join(HERE, '..', 'grade', LOG ? 'log-fit' : ''), SRC = LOG ? 'src' : 'frames';
 const N = 33;
 async function rgb(p) { const { data, info } = await sharp(p).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { d: data, w: info.width, h: info.height }; }
 async function pairs(names) {
   const P = [];
   for (const n of names) {
-    const a = await rgb(`${ROOT}/frames/${n}.png`), b = await rgb(`${ROOT}/graded/${n}0.png`);
+    const a = await rgb(`${ROOT}/${SRC}/${n}.png`), b = await rgb(`${ROOT}/graded/${n}0.png`);
     if (a.w !== b.w || a.h !== b.h) throw new Error('size ' + n);
     P.push({ n, a: a.d, b: b.d });
   }
@@ -72,7 +75,7 @@ function err(L, { a, b }) { let s = 0, mx = 0, n = 0, id = 0;
 const names = fs.readdirSync(`${ROOT}/graded`).filter(f => /0\.png$/.test(f)).map(f => f.slice(0, -5)), all = await pairs(names);
 if (all.length > 1) for (let h = 0; h < all.length; h++) { const L = fit(all.filter((_, i) => i !== h)); console.log('held out', names[h], err(L, all[h])); }
 const L = fit(all); for (const p of all) console.log('fit all, on', p.n, err(L, p));
-let out = `TITLE "PM-SETU Premiere grade (fitted from Lumetri stills)"\nLUT_3D_SIZE ${N}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n`;
+let out = `TITLE "PM-SETU Premiere grade (fitted from Lumetri ${LOG ? 'grade of the LogC3 footage, log in' : 'stills'})"\nLUT_3D_SIZE ${N}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n`;
 for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const n = ((k * N + j) * N + i) * 3; out += `${L[n].toFixed(6)} ${L[n + 1].toFixed(6)} ${L[n + 2].toFixed(6)}\n`; }
-const OUT = process.argv[2] || path.join(HERE, '..', 'data', 'grade.cube');
+const OUT = ARGS[0] || path.join(HERE, '..', 'data', LOG ? 'grade_log.cube' : 'grade.cube');
 fs.writeFileSync(OUT, out); console.log('wrote', OUT, (out.length / 1024).toFixed(0) + ' KB');

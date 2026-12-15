@@ -1,0 +1,49 @@
+PM-SETU / source/life: third-party asset credits
+================================================
+All third-party assets below are CC0 1.0 (public domain dedication). No attribution is legally
+required; it is recorded here for provenance. Each was downloaded from polyhaven.com, resized
+to 512 px and saved as JPEG (or recoloured / decimated) for these files. Nothing else was changed.
+
+MODELS (Poly Haven, CC0)
+------------------------
+plastic_monobloc_chair_01   Kuutti Siitonen   https://polyhaven.com/a/plastic_monobloc_chair_01   CC0
+    -> monobloc_chair_white, monobloc_chair_red (recoloured, decimated); house stage_1/3/5 chairs
+painted_wooden_chair_01     Kuutti Siitonen   https://polyhaven.com/a/painted_wooden_chair_01     CC0
+    -> barber_chair_open (tinted, decimated)
+Barrel_02                   Jorge Camacho     https://polyhaven.com/a/Barrel_02                   CC0
+    -> plastic_drum_blue (recoloured)
+old_tyre                    MP                https://polyhaven.com/a/old_tyre                    CC0
+    -> puncture_shop tyres; tyres on the stage_0 tin roof
+tire_pump                   Garrison Gager    https://polyhaven.com/a/tire_pump                   CC0
+    -> puncture_shop foot pump
+planter_pot_clay            Amal Kumar        https://polyhaven.com/a/planter_pot_clay            CC0
+    -> clay_planter
+
+TEXTURES (Poly Haven, CC0)
+--------------------------
+rusty_metal_02              Rob Tuytel        https://polyhaven.com/a/rusty_metal_02              CC0
+    -> rust, black_paint and related metal materials
+rusty_painted_metal         Amal Kumar        https://polyhaven.com/a/rusty_painted_metal         CC0
+    -> normal map on painted metal materials
+clay_plaster                Amal Kumar        https://polyhaven.com/a/clay_plaster                CC0
+    -> mud, mud_soot, soil, h_mudfloor, sand (in the house file)
+
+PROJECT TEXTURES (from ../tex/, the project's own)
+--------------------------------------------------
+brick, brick_n, plaster, plaster_n, plaster_peel(_n), concrete(_n), tin(_n), hay(_n), wood(_n),
+bark(_n), ground_mud(_n), ground_sand. These were resized copies (_512 / _1k) in source/life/tex/.
+
+GENERATED TEXTURES (made procedurally for this work by scripts/gen_tex.py; no third party)
+----------------------------------------------------------------------------------------
+rope_weave(_n), jute(_n), bamboo_pole, dung(_n), tarp_blue, floor_tiles(_n), terracotta,
+rubber, grime, solar_cells, creeper_leaf, ph_<decal id> placeholders.
+
+BLENDER ADD-ONS USED (bundled with Blender, GPL; tools only, nothing of theirs ships in the files)
+--------------------------------------------------------------------------------------------------
+IvyGen (Add Curve: Extra Objects): the creeper on the yard wall
+Cell Fracture: chipped coping bricks on the yard wall
+
+INSERTS (inserts/kettle.mp4, inserts/handpump.mp4)
+--------------------------------------------------
+Built only from the assets above: kit props from life_kit.blend, project textures (concrete, plaster,
+ground_sand, ground_mud, brick) and procedural Blender shaders. No new third-party assets.

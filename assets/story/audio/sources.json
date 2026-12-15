@@ -1,0 +1,222 @@
+[
+  {
+    "file": "music_morning.m4a",
+    "title": "Bansuri sample E bass",
+    "author": "Prithoo (Wikimedia Commons user; credited as \"own work\")",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Bansuri_sample_E_bass.ogg",
+    "licence": "Public domain (PD-self: author released it to the public domain worldwide, Wikimedia Commons)",
+    "licence_url": "https://commons.wikimedia.org/wiki/Template:PD-self",
+    "duration_s": 99.27,
+    "notes": "Solo bass bansuri (Indian bamboo flute) melodic improvisation, 99 s, mono 22 kHz source upmixed to stereo; 90 Hz high-pass, 1.5 s fade in, 3 s fade out. Indian-flavoured. No percussion, no vocals. Modest recording quality (some room noise)."
+  },
+  {
+    "file": "music_hope.m4a",
+    "title": "Ambiant Hope",
+    "author": "Komiku",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Komiku_-_10_-_Ambiant_Hope.ogg",
+    "licence": "CC0 1.0 Universal (Wikimedia Commons)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 222.0,
+    "notes": "Excerpt 0:30-4:12 of the 4:49 track; builds from a sparse pulse to a full bright swell (from about 2:04 in this cut). 3 s fade in, 8 s fade out. Synth/ambient instrumental, NOT Indian-flavoured."
+  },
+  {
+    "file": "amb_birds.m4a",
+    "title": "Birds Waking #1 + Redvented Bulbul + House Sparrow (layered)",
+    "author": "Joseph SARDIN (BigSoundBank); Gypsypkd (Wikimedia Commons)",
+    "source_page": "https://bigsoundbank.com/awakening-birds-s0222.html",
+    "licence": "CC0 1.0 (Birds Waking #1) + Public domain PD-self (bulbul, sparrow)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 42.0,
+    "notes": "Bed: 42 s of \"Birds Waking #1\" (2:10-2:52; winter dawn on 1 March, doves, sparrows, etc., recorded in France). Layered on top: Red-vented Bulbul call recorded in India (https://commons.wikimedia.org/wiki/File:Redvented_Bulbul.ogg, high-passed 900 Hz, at 6 s) and House Sparrow recorded in India (https://commons.wikimedia.org/wiki/File:House_Sparrow.ogg, at 22 s), both PD-self. 1 s fades for looping. No koel/myna found under CC0/PD."
+  },
+  {
+    "file": "amb_river.m4a",
+    "title": "Sea and river wave sounds (VistulaShort)",
+    "author": "RandomMind",
+    "source_page": "https://opengameart.org/content/sea-and-river-wave-sounds",
+    "licence": "CC0 1.0 Universal (OpenGameArt)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 40.0,
+    "notes": "40 s excerpt (1:40-2:20) of waves on the Vistula river bank, 7 kHz low-pass, 1 s fades for looping."
+  },
+  {
+    "file": "amb_wind.m4a",
+    "title": "Wind in Tall Grass",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/wind-in-tall-grass-s0908.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 42.0,
+    "notes": "42 s excerpt (0:10-0:52), soft steady wind in a grass field; 1 s fades for looping."
+  },
+  {
+    "file": "amb_workshop.m4a",
+    "title": "Industry Workshop + Table saw, empty + Servomotor 1 & 3 (layered)",
+    "author": "Joseph SARDIN (BigSoundBank)",
+    "source_page": "https://bigsoundbank.com/industry-workshop-s0503.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 40.0,
+    "notes": "Bed: 40 s of \"Industry Workshop\" (0:20-1:00; blower noise, handling of aluminium bars, clunks). Layered: spinning blade from https://bigsoundbank.com/table-saw-empty-s1135.html (stands in for a spindle whine, from 10 s), servo whirrs from https://bigsoundbank.com/servomotor-1-180-1-s2911.html and https://bigsoundbank.com/servomotor-3-180-1-s2931.html. All CC0. No true lathe/CNC recording found under CC0/PD."
+  },
+  {
+    "file": "sfx_rooster.m4a",
+    "title": "Cockerel: First song",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/cockerel-first-song-s0955.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 10.33,
+    "notes": "First two crows (0:00-0:10.5), 120 Hz high-pass."
+  },
+  {
+    "file": "sfx_temple_bell.m4a",
+    "title": "ghanta leather mallet 2015-05-16",
+    "author": "the_very_Real_Horst (via Freesound, transferred to Commons)",
+    "source_page": "https://commons.wikimedia.org/wiki/File:274316_the-very-real-horst_ghanta-leather-mallet-2015-05-16.wav",
+    "licence": "CC0 1.0 Universal (Wikimedia Commons)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 18.14,
+    "notes": "Indian brass ghanta (ritual hand bell) struck with a leather mallet; strikes from 0:01.4-0:19.4. Bell only, no chant. Made to sound distant: 5 kHz low-pass and a light echo. Original Freesound page: https://freesound.org/people/the_very_Real_Horst/sounds/274316/"
+  },
+  {
+    "file": "sfx_handpump.m4a",
+    "title": "Manual water pump and metal bucket",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/manual-water-pump-and-metal-bucket-s0542.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 19.82,
+    "notes": "0:03-0:23: small hand pump strokes, water gushing into a metal bucket. Very peaky source, so integrated loudness is about -27 LUFS after limiting; raise it in the mixer if needed."
+  },
+  {
+    "file": "sfx_bicycle_bell.m4a",
+    "title": "Bell Bike #5",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/bell-bike-5-s1102.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 2.44,
+    "notes": "Double \"tring-tring\" ring, 300 Hz high-pass."
+  },
+  {
+    "file": "sfx_kettle.m4a",
+    "title": "Boiling water being poured into a mug for tea",
+    "author": "cori (pdsounds.org)",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Boiling_water_being_poured_into_a_mug_for_tea.ogg",
+    "licence": "Public domain (PD-author, released worldwide by its author via pdsounds.org; Wikimedia Commons)",
+    "licence_url": "https://commons.wikimedia.org/wiki/Template:PD-author",
+    "duration_s": 10.42,
+    "notes": "Hot water / tea being poured into a mug (pouring, not a boiling kettle)."
+  },
+  {
+    "file": "sfx_cooker.m4a",
+    "title": "Pressure cooker",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/pressure-cooker-s0805.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 12.0,
+    "notes": "0:21-0:33: steam rushing out of a (European-style) pressure cooker valve. This is a steam hiss, NOT the pulsed whistle of an Indian weighted-valve cooker; no CC0/PD recording of that was found."
+  },
+  {
+    "file": "sfx_motorbike.m4a",
+    "title": "Scooter Passage",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/scooter-passage-s0533.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 4.9,
+    "notes": "Fast pass-by of a small scooter; 6 kHz low-pass for a slightly distant feel."
+  },
+  {
+    "file": "sfx_tractor.m4a",
+    "title": "Tractor #1",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/tractor-1-s0132.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 20.0,
+    "notes": "First 20 s: a tractor ploughing a field, diesel engine; 1.5 s fades."
+  },
+  {
+    "file": "sfx_radio.m4a",
+    "title": "Radio Interference #1",
+    "author": "DenisChardonnet (BigSoundBank)",
+    "source_page": "https://bigsoundbank.com/radio-interference-1-s0310.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 8.0,
+    "notes": "Tuning whistles and static moving across radio channels; no clear speech or music seen in the spectrogram."
+  },
+  {
+    "file": "sfx_shutter.m4a",
+    "title": "Manual roller shutter, opening out. #1",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/manual-roller-shutter-opening-out-1-s2470.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 17.23,
+    "notes": "A crank-operated residential roller shutter opening, recorded outside. Closest CC0 match; not a shop's hand-pushed steel shutter."
+  },
+  {
+    "file": "sfx_pen.m4a",
+    "title": "Writing with inkpen",
+    "author": "stephan (pdsounds.org)",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Writing_with_inkpen.ogg",
+    "licence": "Public domain (PD-author, released worldwide by its author via pdsounds.org; Wikimedia Commons)",
+    "licence_url": "https://commons.wikimedia.org/wiki/Template:PD-author",
+    "duration_s": 15.0,
+    "notes": "First 15 s, quick writing with an ink pen on paper. Quiet, peaky source, so about -25 LUFS after limiting."
+  },
+  {
+    "file": "sfx_page.m4a",
+    "title": "Pages that turn #1",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/pages-that-turn-s0493.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 11.96,
+    "notes": "Five page turns of a small paperback."
+  },
+  {
+    "file": "sfx_coins.m4a",
+    "title": "Shaking coins in palm",
+    "author": "ezwa (pdsounds.org)",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Shaking_coins_in_palm.ogg",
+    "licence": "Public domain (PD-author, released worldwide by its author via pdsounds.org; Wikimedia Commons)",
+    "licence_url": "https://commons.wikimedia.org/wiki/Template:PD-author",
+    "duration_s": 3.38,
+    "notes": "Coins clinking in a hand. Peaky, so about -25 LUFS."
+  },
+  {
+    "file": "sfx_construction.m4a",
+    "title": "Electric cement mixer #1 + Metal Interactions (layered)",
+    "author": "Joseph SARDIN (BigSoundBank); qubodup (OpenGameArt)",
+    "source_page": "https://bigsoundbank.com/electric-cement-mixer-1-s0946.html",
+    "licence": "CC0 1.0 (both sources)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 20.0,
+    "notes": "Bed: 20 s (0:04-0:24) of an electric cement mixer turning concrete. Layered: steel clanks (metal_interaction1/2, metal_swing1) from https://opengameart.org/content/metal-interactions (CC0), at 2.5, 7, 13 and 16.5 s. No crane recording used."
+  },
+  {
+    "file": "sfx_footsteps.m4a",
+    "title": "Footsteps on Gravels #4",
+    "author": "Joseph SARDIN & Axeline T.",
+    "source_page": "https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 20.0,
+    "notes": "First 20 s: first-person steps on a gravel mountain path. Peaky, so about -29 LUFS after limiting; raise it in the mixer."
+  },
+  {
+    "file": "sfx_train.m4a",
+    "title": "Train Horn #3",
+    "author": "Joseph SARDIN",
+    "source_page": "https://bigsoundbank.com/train-horn-3-s2847.html",
+    "licence": "CC0 1.0 Universal (BigSoundBank \"Free and royalty-free\"; see https://bigsoundbank.com/license.html)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duration_s": 3.88,
+    "notes": "Very big modern train horn recorded about 150 m away with its natural tail; 6 kHz low-pass. European horn, not an Indian Railways horn."
+  }
+]
