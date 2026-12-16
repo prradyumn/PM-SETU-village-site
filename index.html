@@ -12,6 +12,16 @@
 <!-- the props kit and the student are fetched by modules that start a few seconds in: start them with the page instead -->
 <link rel="preload" href="life/kit.bin" as="fetch" crossorigin>
 <link rel="preload" href="player/student.bin" as="fetch" crossorigin>
+<link rel="modulepreload" href="aaa.js">
+<link rel="modulepreload" href="player.js">
+<link rel="modulepreload" href="student.js">
+<link rel="modulepreload" href="realism.js">
+<link rel="modulepreload" href="life.js">
+<link rel="modulepreload" href="story.js">
+<link rel="modulepreload" href="plates.js">
+<link rel="modulepreload" href="motion.js">
+<link rel="modulepreload" href="audio.js">
+<link rel="modulepreload" href="platedepth.js">
 <style>
   html,body{margin:0;height:100%;background:#0d0d0c;overflow:hidden;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#f2efe9}
   canvas{display:block}
@@ -1262,7 +1272,9 @@ function tickLook(dt) {
   lookFade.t = Math.min(1, lookFade.t + dt / lookFade.dur); const x = lookFade.t; gradeU.uLutMix.value = x * x * (3 - 2 * x);
   if (x >= 1) { gradeU.tLut.value = gradeU.tLut2.value; gradeU.uLutMix.value = 0; lookFade = null; }
 }
-if (LOGM === 'lut') GRADE_LOOKS.forEach(k => lookLoad(k).catch(() => {}));   // 1.3 MB in all: every cut then switches on its frame
+// 1.3 MB in all. The opening stop's own look loads now (goStop asks for it); the other five wait for the first frame, where
+// they go first in the queue, so every cut still switches on its frame without holding up the first one
+const loadLooks = () => { if (LOGM === 'lut') GRADE_LOOKS.forEach(k => lookLoad(k).catch(() => {})); };
 const gradeNow = structuredClone(GRADE0), gradeTo = structuredClone(GRADE0);
 const CINE = { mist: 1, shaft: 1, spread: 1 };   // read by realism.js (river mist, god rays)
 const _sunW = new THREE.Vector3(), _camD = new THREE.Vector3();
@@ -1531,7 +1543,11 @@ addEventListener('resize', sizeAll);
 // ---------------------------------------------------------------- first view: wait for the small textures, compile every shader in parallel, then show
 await new Promise(r => { const chk = () => (nDone >= nTask ? r() : setTimeout(chk, 30)); chk(); });
 if (!Q.has('noclouds')) cloudify(scene);
-await renderer.compileAsync(scene, camera);
+// The scene is never drawn to the screen: it goes into the composer's linear, un-tone-mapped target, and three builds a
+// different program for that than for the canvas (AgX + sRGB). Compiling with no target bound warmed programs nothing ever
+// used, and the real ones were then linked one by one inside the first frame (1.2 s of it).
+const warmPrograms = () => { const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); const done = renderer.compileAsync(scene, camera); renderer.setRenderTarget(rt); return done; };
+const firstWarm = warmPrograms().catch(() => {});   // links on the driver's own threads while the student, the props and the story load; awaited before the first frame
 
 // ---------------------------------------------------------------- ?stats: frame rate, frame time, draw calls, triangles, quality tier, GPU time
 const stats = Q.has('stats') && (() => {
@@ -1617,7 +1633,7 @@ function frame() {
   if (!window.__v.aaa && !RENDER && frames > 30 && frames < 151) { perf.push(dt); if (frames === 150) { const avg = perf.reduce((a, b) => a + b, 0) / perf.length; if (avg > 0.03) { ao.setQualityMode('Low'); renderer.setPixelRatio(1); sizeAll(); } } }
   if (frames === 3) {
     const l = document.getElementById('load'); l.style.opacity = 0; document.getElementById('bar').style.display = 'none'; setTimeout(() => l.remove(), 900); window.__ready = true;
-    upgradeAll().then(() => { if (!RENDER && fastLink()) setTimeout(prefetchLab, 4000); });
+    loadLooks(); upgradeAll().then(() => { if (!RENDER && fastLink()) setTimeout(prefetchLab, 4000); });
   }
   if (!RENDER || !window.__skipRender) requestAnimationFrame(frame);
 }
@@ -1758,14 +1774,15 @@ if (!Q.has('noLife')) { try { window.__v.village = await (await import('./life.j
 // Ravi's home (economy.js, a 2 MB model) first appears minutes into the story or at its own stop, so the first frame doesn't
 // wait for it: it loads right after (startEconomy below); the story and the home button wait for v.econReady
 let econGo; window.__v.econReady = Q.has('noEconomy') ? Promise.resolve(null) : new Promise(r => { econGo = r; }).then(() => (EV?.('econ0'), window.__v.aaa?.hold(2500), import('./economy.js')))
-  .then(m => (EV?.('econImported'), m.installEconomy(window.__v))).then(E => { window.__v.econ = E; EV?.('econCompile0'); window.__v.aaa?.hold(1500); renderer.compileAsync(scene, camera).then(() => { EV?.('econCompile1'); window.__v.aaa?.hold(600); }).catch(() => {}); return E; })
+  .then(m => (EV?.('econImported'), m.installEconomy(window.__v))).then(E => { window.__v.econ = E; EV?.('econCompile0'); window.__v.aaa?.hold(1500); warmPrograms().then(() => { EV?.('econCompile1'); window.__v.aaa?.hold(600); }).catch(() => {}); return E; })
   .catch(err => { console.warn('Economy unavailable', err); return null; });
 // story mode: one button plays the whole film (story.js), once the student can walk
 if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v)).catch(err => console.warn('Story unavailable', err));
 if (STOPS[Q.get('shot')]) goStop(Q.get('shot'), true);
 if (portal) portal.lod(camera.position);
 if (!Q.has('noclouds')) { cloudify(scene); window.__playerReady?.then(P => P && cloudify(scene)); }
-await Promise.all([renderer.compileAsync(scene, camera), portal?.warm(renderer, camera, scene)]);   // campus and both portal looks, before the first frame rather than during it
+{ const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); const glass = portal?.warm(renderer, camera, scene); renderer.setRenderTarget(rt);
+  await Promise.all([firstWarm, warmPrograms(), glass]); }   // campus and both portal looks, before the first frame rather than during it
 frame();
 setTimeout(() => econGo?.(), 400);   // Ravi's home: once the village is on screen
 </script>

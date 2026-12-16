@@ -150,10 +150,48 @@ export async function installLife(v) {
   const ray = new THREE.Raycaster(); ray.camera = camera;
   const groundTargets = ['built', 'terrain', 'blocks'].map(n => scene.getObjectByName(n)).filter(Boolean);
   const down = new THREE.Vector3(0, -1, 0);
+  // Every prop asks what it stands on: a ray straight down, kept only if it lands on something facing up. Asking three's
+  // raycaster meant testing every triangle of the village for each of them (2.5 s of the load). The same test over a grid:
+  // the up-facing triangles, in world space, binned by where they lie on the map.
+  let upGrid = null;
+  function buildUpGrid() {
+    const CELL = 4, cells = new Map(), wide = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), T = new THREE.Triangle();
+    for (const root of groundTargets) root.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || !o.layers.test(ray.layers) || !o.material) return;
+      const g = o.geometry, pos = g.attributes.position, idx = g.index, count = idx ? idx.count : pos.count, dr = g.drawRange, M = o.matrixWorld;
+      const multi = Array.isArray(o.material), spans = multi ? g.groups.map(G => [G.start, G.start + G.count, o.material[G.materialIndex]]) : [[0, count, o.material]];
+      for (const [s0, s1, mat] of spans) {
+        if (!mat || mat.side === THREE.BackSide) continue;
+        for (let i = Math.max(s0, dr.start), e = Math.min(count, s1, dr.start + dr.count); i + 3 <= e; i += 3) {
+          const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
+          a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+          if (T.set(a, b, c).getNormal(n).y <= .7) continue;          // the face normal as the raycaster reports it (object space)
+          a.applyMatrix4(M); b.applyMatrix4(M); c.applyMatrix4(M);
+          if (T.getNormal(n).y <= 0) continue;                        // seen from above
+          const t = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z];
+          const x0 = Math.floor(Math.min(a.x, b.x, c.x) / CELL), x1 = Math.floor(Math.max(a.x, b.x, c.x) / CELL), z0 = Math.floor(Math.min(a.z, b.z, c.z) / CELL), z1 = Math.floor(Math.max(a.z, b.z, c.z) / CELL);
+          if ((x1 - x0 + 1) * (z1 - z0 + 1) > 256) { wide.push(t); continue; }
+          for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 100003 + z, L = cells.get(k); if (L) L.push(t); else cells.set(k, [t]); }
+        }
+      }
+    });
+    return { CELL, cells, wide };
+  }
+  function topUnder(x, y, z, far) {   // the highest up-facing surface under (x, z), between y - far and y; -Infinity if none
+    upGrid ||= buildUpGrid();
+    let best = -Infinity;
+    const scan = L => { if (!L) return; for (const t of L) {
+      const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]); if (!d) continue;
+      const u = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, w = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, q = 1 - u - w;
+      if (u < 0 || w < 0 || q < 0) continue;
+      const h = u * t[1] + w * t[4] + q * t[7]; if (h <= y && h >= y - far && h > best) best = h; } };
+    scan(upGrid.cells.get(Math.floor(x / upGrid.CELL) * 100003 + Math.floor(z / upGrid.CELL))); scan(upGrid.wide);
+    return best;
+  }
   function surfaceAt(xb, yb) {
-    const g0 = v.groundAt(xb, yb); ray.set(toThree(xb, yb, g0 + 1.2), down); ray.far = 3;   // from knee-to-head height: plinths and steps count, shop awnings and chhajjas overhead don't
-    const hit = ray.intersectObjects(groundTargets, true).find(h => h.object.isMesh && !h.object.isInstancedMesh && h.face && h.face.normal.y > .7);
-    return hit ? Math.max(hit.point.y, g0 - .05) : g0;
+    const g0 = v.groundAt(xb, yb), o = toThree(xb, yb, g0 + 1.2);   // from knee-to-head height: plinths and steps count, shop awnings and chhajjas overhead don't
+    const top = topUnder(o.x, o.y, o.z, 3);
+    return top > -Infinity ? Math.max(top, g0 - .05) : g0;
   }
   // a wall: cast from a point in the street toward it at eye height, return the hit point and outward normal
   function wallAt(xb, yb, dx, dy, zAbove = 1.6) {
@@ -168,6 +206,7 @@ export async function installLife(v) {
   // ---------------------------------------------------------------- textures (Gemini) and sign painting
   const loadImg = src => new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
   const imgs = new Map(); const img = id => imgs.get(id) || imgs.set(id, loadImg(TEX + id + '.webp')).get(id);
+  for (const w of WALLS) { img(w.base); if (w.icon) img(w.icon); }   // the painted walls' pictures: on their way while the props are placed, not after
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   function canvasTex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, maxAniso); return t; }
 
@@ -358,7 +397,8 @@ export async function installLife(v) {
   }));
 
   renderer.shadowMap.needsUpdate = true; v.aaa?.invalidate?.();
-  await renderer.compileAsync(scene, camera).catch(() => {});
+  // compiled for the composer's target, where the scene is drawn (see warmPrograms in index.html)
+  { const rt = renderer.getRenderTarget(); renderer.setRenderTarget(v.composer.renderTarget1); renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(rt); }   // not waited for here: index.html does, before the first frame
 
   const api = { group, dynamic, walls, placed, hearths, steam, make, mergeNode, has: n => nodes.has(n), surfaceAt, wallAt, painted, fontsReady,
     wall: id => walls.find(w => w.id === id), prop: name => placed.filter(p => p.name === name) };
