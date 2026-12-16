@@ -85,13 +85,15 @@ export async function installEconomy(v) {
   // ---------------------------------------------------------------- the bahi-khata: two handwritten pages
   const fl = document.createElement('link'); fl.rel = 'stylesheet';
   fl.href = 'https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Tiro+Devanagari+Hindi&display=swap'; document.head.appendChild(fl);
+  // (the side ledger is the full-size page scaled down, not a narrower box: its type is sized for the full page, and in a
+  // 600 px box the last rows ran over the footnote and off the bottom of the book)
   const css = document.createElement('style');
   css.textContent = `
     .khata{position:fixed;left:50%;top:50%;z-index:58;width:min(1040px,94vw);aspect-ratio:4/2.55;transform:translate(-50%,-46%) rotate(-.6deg) scale(.96);opacity:0;pointer-events:none;
       transition:opacity .6s ease,transform .8s cubic-bezier(.2,.7,.2,1);filter:drop-shadow(0 22px 40px rgba(0,0,0,.55));color:#23304f}
     .khata.on{opacity:1;transform:translate(-50%,-50%) rotate(-.6deg) scale(1)}
-    .khata.side{left:auto;right:2.2vw;top:50%;width:min(600px,46vw);transform:translate(0,-46%) rotate(.5deg) scale(.96)}
-    .khata.side.on{transform:translate(0,-50%) rotate(.5deg) scale(1)}
+    .khata.side{left:auto;right:2.2vw;top:50%;transform-origin:100% 50%;transform:translate(0,-46%) rotate(.5deg) scale(.63)}
+    .khata.side.on{transform:translate(0,-50%) rotate(.5deg) scale(.66)}
     .khata .pg{position:absolute;inset:0;background:#efe3c4 url(${BASE}assets/life/tex/ledger_page.webp) center/100% 100% no-repeat;border-radius:6px}
     .khata .cols{position:absolute;inset:6.5% 5% 7% 5%;display:grid;grid-template-columns:1fr 1fr;gap:9%}
     .khata h3{margin:0 0 2%;font:700 clamp(15px,2.1vw,26px)/1.1 Kalam,cursive;color:#9b1c14;display:flex;justify-content:space-between;align-items:baseline}

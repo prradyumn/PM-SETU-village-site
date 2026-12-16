@@ -170,7 +170,9 @@ export function installStory(v) {
     // the cut lands already in flight and it eases out gently, a slow float on the wind instead of hands, a level gimbal
     const DR = !!o.drone, PC = o.pc ? G(o.pc) : null, TC = o.tc ? G(o.tc) : null;
     const dur = o.dur || 8, H = DR ? 0 : (o.hand ?? .6), seed = Math.random() * 100,
-      curve = o.lin ? (x => x) : DR ? (x => .55 * x + .45 * (1 - (1 - x) * (1 - x))) : easeIO;
+      // (o.land: a drone shot that is held to its end comes to rest there; the plain drone curve is still moving at 55% of
+      // its average speed when it runs out, which is right for a shot cut away from in flight and a dead stop otherwise)
+      curve = o.lin ? (x => x) : DR ? (o.land ? (x => 1 - (1 - x) * (1 - x)) : (x => .55 * x + .45 * (1 - (1 - x) * (1 - x)))) : easeIO;
     const bez = (a, c, b, k, out) => out.copy(a).multiplyScalar((1 - k) * (1 - k)).addScaledVector(c, 2 * k * (1 - k)).addScaledVector(b, k * k);
     const F0 = o.focus ? (o.focus.isObject3D || o.focus.isVector3 ? o.focus : G(o.focus)) : null, F1 = o.focus2 ? (o.focus2.isObject3D || o.focus2.isVector3 ? o.focus2 : G(o.focus2)) : null;
     if (F0) v.dof?.on(focusV, o.ap ?? .7); else v.dof?.off();
@@ -335,7 +337,7 @@ export function installStory(v) {
   // own framing (the reeds, the two piers), so the hook's plate fades in over a camera that has just settled
   const HOOK_SHOT = { look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 34, hand: 0, dur: 8 };
   const DRONE = {
-    bridge: { look: 'day', stop: 'piers', drone: true, p: [4, 14, 40], pc: [12, 18, 18], p2: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 40, dur: 5.2 },
+    bridge: { look: 'day', stop: 'piers', drone: true, land: true, p: [4, 14, 40], pc: [12, 18, 18], p2: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 40, dur: 5.2 },
     // low over the water at first light, the village lit from the front; climbing over the ghat to the peepal
     village: { look: 'dawn', stop: 'riverbank', drone: true, p: [80, -30, 3.5], pc: [62, -24, 6], p2: [50, -21, 24], t: [-8, -14, 7], t2: [-14, -24, 1], fov: 46, dur: 6.2 },
     // straight down over the roofs and the main street, the low sun laying every house's shadow across the lane
