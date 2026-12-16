@@ -10,7 +10,7 @@ import numpy as np
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def arg(k, d): return argv[argv.index('--' + k) + 1] if '--' + k in argv else d
 HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.abspath(os.path.join(HERE, '..', '..', 'source'))
-IN = arg('in', os.path.join(HERE, 'out')); ONLY = arg('only', 'built,blocks,terrain').split(','); DRY = '--dry' in argv
+IN = arg('in', os.path.join(HERE, 'out')); ONLY = arg('only', 'built,blocks,terrain,detail').split(','); DRY = '--dry' in argv
 mp = os.path.join(SRC, 'data', 'meta.json'); meta = json.load(open(mp))
 ORIG = os.path.join(HERE, 'old')   # the first bake's maps, kept as the calibration reference (copied here on first run)
 os.makedirs(ORIG, exist_ok=True)
@@ -22,12 +22,20 @@ if ref is None:
 def load(p):
     im = bpy.data.images.load(p); w, h = im.size; px = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4); bpy.data.images.remove(im); return px
 report = {}
-for g in ONLY:
+def calib(g):   # the per-channel gain that matches a new bake to the reference map
     new = load(os.path.join(IN, f'lm_{g}.exr')); r = new.shape[0]
     old = load(os.path.join(ORIG, f'lm_{g}.jpg'))[..., :3] ** 2.2 * ref['lightmaps'][g]['scale']
     idx = np.arange(r) * old.shape[0] // r; o2 = old[idx][:, idx]
     rgb = new[..., :3]; m = (new[..., 3] > .5) & (o2.mean(-1) > 1e-4) & (rgb.mean(-1) > 1e-5)
-    gain = np.array([np.median(o2[..., c][m] / np.maximum(rgb[..., c][m], 1e-6)) for c in range(3)])
+    return new, np.array([np.median(o2[..., c][m] / np.maximum(rgb[..., c][m], 1e-6)) for c in range(3)])
+for g in ONLY:
+    if g == 'detail':   # new geometry (tools/bake/detail.py), no earlier map: it sits on the buildings, so it takes their gain
+        new = load(os.path.join(IN, 'lm_detail.exr')); r = new.shape[0]; gain = calib('built')[1]
+        rgb = new[..., :3]; m = (new[..., 3] > .5) & (rgb.mean(-1) > 1e-5)
+        meta['lightmaps'].setdefault('detail', {'scale': 1.0, 'gamma': 2.2}); ref['lightmaps'].setdefault('detail', {'scale': None})
+    else:
+        new, gain = calib(g); r = new.shape[0]
+        rgb = new[..., :3]; m = (new[..., 3] > .5) & (rgb.mean(-1) > 1e-5)
     L = rgb * gain
     sc = float(np.percentile(L[m].max(-1), 99.95))
     enc = np.clip(L / sc, 0, 1) ** (1 / 2.2)

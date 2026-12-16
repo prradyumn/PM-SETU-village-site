@@ -13,7 +13,11 @@ export function installRealism(v) {
       void main(){
         vec4 base = texture2D(tDiffuse, vUv);
         if (uAmt < .001) { gl_FragColor = base; return; }
-        vec2 d = (vUv - uSun) * (1. / 36.) * .92; vec2 p = vUv; float decay = 1.; vec3 acc = vec3(0.);
+        // each pixel starts its 36 steps at its own random fraction of a step: without it a bright gap between two roofs is
+        // copied 36 times at fixed spacing, and the copies show as stair steps down the walls. White noise, not a patterned
+        // dither, so what's left reads as the film grain laid over it later
+        float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        vec2 d = (vUv - uSun) * (1. / 36.) * .92; vec2 p = vUv + d * (.5 - jit); float decay = 1.; vec3 acc = vec3(0.);
         for (int i = 0; i < 36; i++) { p -= d; vec3 s = texture2D(tDiffuse, p).rgb;
           float l = dot(s, vec3(.2126,.7152,.0722)); acc += s * smoothstep(.72, 1.35, l) * decay; decay *= .955; }
         vec2 q = (vUv - uSun) * vec2(uAspect, 1.); float fall = exp(-dot(q, q) * 2.2);
@@ -53,7 +57,10 @@ export function installRealism(v) {
         float m = n(p) * .55 + n(p * 2.3 + 7.) * .3 + n(p * 5.1 - 3.) * .15;
         float edge = smoothstep(0., .22, vUv.x) * smoothstep(1., .78, vUv.x) * smoothstep(0., .08, vUv.y) * smoothstep(1., .92, vUv.y);
         float near = smoothstep(18., 70., distance(vW, uCam));
-        float a = smoothstep(.42, .85, m) * edge * near * .16 * uK;
+        // a thin layer of mist only shows edge-on (looking along the water); from a drone overhead it is all but clear,
+        // and what is left is soft, not the sheet's noise seen face-on
+        float graze = 1. - abs(normalize(vW - uCam).y), side = smoothstep(.5, .93, graze);
+        float a = smoothstep(mix(.25, .42, side), mix(1.05, .85, side), m) * edge * near * .16 * uK * mix(.28, 1., side);
         gl_FragColor = vec4(vec3(.86, .89, .9), a);
       }`,
   });

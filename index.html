@@ -360,7 +360,7 @@ function patch(mat, key, fn) {
 const NORMALS = { brick: 1.0, plaster: 0.8, plaster_peel: 1.0, peel_old: 1.0, mud_plaster: 1.0, concrete: 0.8, ghat_stone: 1.1, concrete_old: 0.7, tin: 1.0, roof_tile: 1.2, wood: 0.9, hay: 1.0 };
 const AO_K = { brick: .55, concrete: .7 };   // brick's deep mortar joints would darken the whole wall at full strength
 const ARM = new Set(['brick', 'plaster', 'plaster_peel', 'mud_plaster', 'concrete', 'wood', 'ground_mud']);
-const GRIMY = /^(pl_|brick|boundary|block|pier|plinth|concrete|mud_wall)/;
+const GRIMY = /^(pl_|brick|boundary|block|pier|plinth|concrete|mud_wall|coping|pipe)/;
 const WET = /^(ghat_stone|pier)$/;
 const hm0 = lay.hmap;
 function groundAtT(xb, yb) {
@@ -492,6 +492,9 @@ function buildGroup(groupName, lm, lmScale) {
 const builtG = buildGroup('built', lmTex('built'), meta.lightmaps.built.scale);
 const blocksG = buildGroup('blocks', lmTex('blocks'), meta.lightmaps.blocks.scale);
 scene.add(builtG, blocksG);
+// tools/bake/detail.py: copings on the open wall tops, downpipes, meter boxes and their cables (own lightmap)
+const detailG = H.geo.detail && meta.lightmaps.detail ? buildGroup('detail', lmTex('detail'), meta.lightmaps.detail.scale) : null;
+if (detailG) scene.add(detailG);
 installWorks(THREE, scene, blocksG, tex, U);
 const wirePix = { value: 0.002 };
 { // wires: thin, unlit-ish dark
@@ -1396,12 +1399,15 @@ function smokeMaterial(col) {
       #include <fog_pars_vertex>
       void main(){ vec4 mvPosition = viewMatrix * vec4(aP.xyz, 1.0); float c = cos(aA.y), s = sin(aA.y);
         mvPosition.xy += mat2(c, s, -s, c) * position.xy * aP.w; vUv = uv; vA = aA.x;
+        // seen from above (a drone over the roofs) a column of camera-facing puffs reads as cotton balls: real wood smoke
+        // there is a thin veil, so it thins as the camera climbs over it
+        vA *= mix(1.0, 0.38, smoothstep(6.0, 30.0, cameraPosition.y - aP.y));
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 uCol; varying vec2 vUv; varying float vA;
       #include <fog_pars_fragment>
-      void main(){ gl_FragColor = vec4(uCol, texture2D(map, vUv).a * vA);
+      void main(){ float a = texture2D(map, vUv).a; gl_FragColor = vec4(uCol, a * sqrt(a) * 1.25 * vA);   // softer rim, no hard disc edge
         #include <fog_fragment>
       }`,
   });

@@ -110,8 +110,10 @@ export async function loadStudent({ THREE, GLTFLoader, MeshoptDecoder }) {
     swing(B.LeftUpLeg, Zax, (walkA ? 0 : s * amp) + air * 0.55);   swing(B.RightUpLeg, Zax, (walkA ? 0 : -s * amp) + air * 0.15);
     swing(B.LeftLeg, Zax, -((walkA ? 0 : Math.max(0, c) * (0.55 + 0.5 * run) * w) + air * 0.9 + land * 0.5));
     swing(B.RightLeg, Zax, -((walkA ? 0 : Math.max(0, -c) * (0.55 + 0.5 * run) * w) + air * 0.35 + land * 0.5));
-    swing(B.LeftArm, Zax, -s * amp * 0.75 + air * 0.5);  swing(B.RightArm, Zax, s * amp * 0.75 + air * 0.5);
-    swing(B.LeftForeArm, Zax, (walkA ? 0 : 0.85) * run * w); swing(B.RightForeArm, Zax, (walkA ? 0 : 0.85) * run * w);
+    swing(B.LeftArm, Zax, -s * amp * 0.9 + air * 0.5);  swing(B.RightArm, Zax, s * amp * 0.9 + air * 0.5);
+    // walking, the elbows never lock: a relaxed bend that deepens as each arm swings forward (+Z swings a limb forward)
+    const elL = w * (0.16 + 0.24 * Math.max(0, -s)), elR = w * (0.16 + 0.24 * Math.max(0, s));
+    swing(B.LeftForeArm, Zax, (walkA ? 0 : 0.85) * run * w + elL); swing(B.RightForeArm, Zax, (walkA ? 0 : 0.85) * run * w + elR);
     swing(B.Spine, Zax, -((0.05 + 0.16 * run) * w + land * 0.2)); swing(B.Spine1, Y, -s * 0.08 * w);
     if (B.Hips && hip0 && !walkA) { B.Hips.position.y = hip0.y - (Math.abs(c) * 0.035 * w + land * 0.12) / S; }
     swing(B.Spine, Zax, -clamp(accel * .022, -.07, .09));                        // lean forward speeding up, back slowing down

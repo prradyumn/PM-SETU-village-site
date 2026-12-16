@@ -164,13 +164,26 @@ export function installStory(v) {
     if (o.look) v.gradeLook?.(o.look);   // the colourist's look for this scene group (grade/GRADING_BRIEF.md), cut with the picture
     const P0 = G(o.p), T0 = G(o.t), P1 = o.p2 ? G(o.p2) : P0.clone(), T1 = o.t2 ? G(o.t2) : T0.clone();
     const f0 = o.fov || 40; camera.fov = innerWidth < innerHeight ? 2 * Math.atan(Math.tan(f0 * Math.PI / 360) * 1.8) * 180 / Math.PI : f0; camera.updateProjectionMatrix();
-    const dur = o.dur || 8, H = o.hand ?? .6, seed = Math.random() * 100, curve = o.lin ? (x => x) : easeIO;
+    // a drone (o.drone): curved flight paths through o.pc / o.tc (quadratic Bézier control points for camera and target),
+    // the cut lands already in flight and it eases out gently, a slow float on the wind instead of hands, a level gimbal
+    const DR = !!o.drone, PC = o.pc ? G(o.pc) : null, TC = o.tc ? G(o.tc) : null;
+    const dur = o.dur || 8, H = DR ? 0 : (o.hand ?? .6), seed = Math.random() * 100,
+      curve = o.lin ? (x => x) : DR ? (x => .55 * x + .45 * (1 - (1 - x) * (1 - x))) : easeIO;
+    const bez = (a, c, b, k, out) => out.copy(a).multiplyScalar((1 - k) * (1 - k)).addScaledVector(c, 2 * k * (1 - k)).addScaledVector(b, k * k);
     const F0 = o.focus ? (o.focus.isObject3D || o.focus.isVector3 ? o.focus : G(o.focus)) : null, F1 = o.focus2 ? (o.focus2.isObject3D || o.focus2.isVector3 ? o.focus2 : G(o.focus2)) : null;
     if (F0) v.dof?.on(focusV, o.ap ?? .7); else v.dof?.off();
     let el = 0;
     const tick = dt => {
       el += dt; const k = curve(Math.min(1, el / dur));
-      camera.position.lerpVectors(P0, P1, k); tgt.lerpVectors(T0, T1, k);
+      if (PC) bez(P0, PC, P1, k, camera.position); else camera.position.lerpVectors(P0, P1, k);
+      if (TC) bez(T0, TC, T1, k, tgt); else tgt.lerpVectors(T0, T1, k);
+      if (DR) {   // holding against the breeze: a few centimetres of slow float, the heading wandering a fraction of a degree
+        const t = el + seed, d = camera.position.distanceTo(tgt);
+        camera.position.x += .045 * Math.sin(t * .37) + .015 * Math.sin(t * 1.13 + .5);
+        camera.position.y += .035 * Math.sin(t * .29 + 1.0) + .01 * Math.sin(t * .97);
+        camera.position.z += .045 * Math.sin(t * .33 + 2.0) + .015 * Math.sin(t * 1.21 + 1.7);
+        tgt.x += d * .0011 * Math.sin(t * .23 + .4); tgt.z += d * .0011 * Math.sin(t * .19 + 2.2);
+      }
       if (H) {   // an operator's breathing: slow, layered, a few millimetres and a fraction of a degree
         const t = el + seed, d = camera.position.distanceTo(tgt);
         camera.position.x += H * .010 * (Math.sin(t * 1.13) + .6 * Math.sin(t * 2.71 + 1.3));
@@ -178,8 +191,14 @@ export function installStory(v) {
         tgt.x += H * d * .0032 * (Math.sin(t * .71) + .5 * Math.sin(t * 1.93 + 2.0));
         tgt.y += H * d * .0024 * (Math.sin(t * .57 + 1.0) + .5 * Math.sin(t * 1.61 + .4));
         tgt.z += H * d * .0028 * (Math.sin(t * .66 + 3.0) + .4 * Math.sin(t * 2.3));
+        // the hands' fine tremor: a few hundredths of a degree at 4-8 Hz, under the breathing
+        tgt.x += H * d * .00045 * (Math.sin(t * 5.3 + .7) + .7 * Math.sin(t * 7.9 + 2.2));
+        tgt.y += H * d * .00040 * (Math.sin(t * 4.7 + 1.9) + .6 * Math.sin(t * 8.3));
       }
       orbit.target.copy(tgt); camera.lookAt(tgt);
+      // and the horizon never quite level: a slow roll of a quarter degree either way (a tripod has none of this)
+      if (H) { const t = el + seed; camera.rotateZ(H * .0045 * (Math.sin(t * .47 + .8) + .5 * Math.sin(t * 1.37 + 2.6))); }
+      else if (DR) camera.rotateZ(.0012 * Math.sin((el + seed) * .21));   // the gimbal's horizon is level to a tenth of a degree
       if (F0) {   // a focus pull between two subjects over o.pull = [start, end] seconds
         const a = F0.isObject3D ? F0.getWorldPosition(new THREE.Vector3()) : F0;
         if (F1) { const [s0, s1] = o.pull || [dur * .4, dur * .7], b = F1.isObject3D ? F1.getWorldPosition(new THREE.Vector3()) : F1; focusV.lerpVectors(a, b, easeIO(THREE.MathUtils.clamp((el - s0) / (s1 - s0), 0, 1))); }
@@ -304,12 +323,22 @@ export function installStory(v) {
   // ---------------------------------------------------------------- the film
   // chapters, so the ending's photos can replay a part: 0 the whole film, 1 the ITI, 2 the bridge, 3 five years at home
   // the cut's pacing in one place (ms, except the bridge's build in seconds)
-  const PACE = { black: 2400, kettle: 2600, street: 2800, pump: 2400, home: 3400, title: 3000, ghat: 3000, piers: 2400, phoneIn: 2600, fields: 2600,
+  const PACE = { black: 2400, droneIn: 3800, droneVillage: 5800, droneRoofs: 4200, kettle: 2600, street: 2800, pump: 2400, home: 3400, title: 3000, ghat: 3000, piers: 2400, phoneIn: 2600, fields: 2600,
     archiveMin: 3000, thennow: 2300, bridge: 8.5, river: 3600 };
   const saved = y => v.econ?.ledgerOf?.(y)?.saved;    // the illustrative ledger's monthly saving (economy.js)
   const PAYOFF = { hi: 'पुल पूरा हुआ। मैं भी।', en: 'The bridge is finished. So am I.' };   // on screen only: answers the hook
   const CHAPTER_MUSIC = { 2: ['music_hope', 40], 3: ['music_hope', 75] };
   const STREET = [{ xb: -10.6, yb: -47 }, [[-10.6, -38], [-10.6, -33.6]]];   // ends in front of the kirana shop
+  // drone moves (shot({ drone: true })). DRONE.bridge comes down out of the river haze from 40 m and lands on the hook's
+  // own framing (the reeds, the two piers), so the hook's plate fades in over a camera that has just settled
+  const HOOK_SHOT = { look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 34, hand: 0, dur: 8 };
+  const DRONE = {
+    bridge: { look: 'day', stop: 'piers', drone: true, p: [4, 14, 40], pc: [12, 18, 18], p2: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 40, dur: 5.2 },
+    // low over the water at first light, the village lit from the front; climbing over the ghat to the peepal
+    village: { look: 'dawn', stop: 'riverbank', drone: true, p: [80, -30, 3.5], pc: [62, -24, 6], p2: [50, -21, 24], t: [-8, -14, 7], t2: [-14, -24, 1], fov: 46, dur: 6.2 },
+    // straight down over the roofs and the main street, the low sun laying every house's shadow across the lane
+    roofs: { look: 'dawn', stop: 'street', drone: true, p: [-12, -42, 44], p2: [-11, -25, 44], t: [-14, -36, 0], tc: [-16, -27, 0], t2: [-10, -18, 0], fov: 50, dur: 4.8 },
+  };
   async function walkTo(id, P, path, maxMs) { await race(id, Promise.race([P.walk(path), new Promise(r => setTimeout(r, maxMs))])); if (P.drive) { P.drive = null; } }
   // sound and pictures load a chapter ahead of where they're needed, not all at the start
   const PRELOAD = {
@@ -338,8 +367,11 @@ export function installStory(v) {
     if (from === 0) {
     // ============ THE HOOK, before anything: his face in the river by the unfinished bridge, and the line; its word
     // अधूरा ("unfinished") is written on the water as he says it, and the film's last frame answers it
-    A.bed({ amb_river: .42, amb_wind: .12 }, 1.4); A.sfx('sfx_ripple', { gain: .45, pan: -.15, at: .9 });
-    shot({ look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 34, hand: 0, dur: 8 });   // under the plate
+    // it opens in the air: the drone sinks out of the haze over the river onto the two piers standing in the water
+    A.bed({ amb_river: .3, amb_wind: .22, amb_birds: .12 }, 1.6);
+    shot(DRONE.bridge); await fade(id, 0, 1400); await wait(id, PACE.droneIn);
+    A.bed({ amb_river: .42, amb_wind: .12 }, 1.2); A.sfx('sfx_ripple', { gain: .45, pan: -.15, at: .6 });
+    shot(HOOK_SHOT);   // under the plate
     if (await PL.show('hook')) { await fade(id, 0, 1200); MO.word('अधूरा', { at: 1.1, hold: 2.2 }); await say(id, 'hook'); await wait(id, 300); black(true); hidePlate(0); A.bed({}, .7); await wait(id, 700); }
     // ============ COLD OPEN, as a montage: the village waking in seven quick cuts, sound ahead of every picture,
     // whip-pans where the camera would swing (a blur streak and a breath of air; the cut lands at its peak)
@@ -348,9 +380,15 @@ export function installStory(v) {
     A.bed({ amb_birds: .6, amb_wind: .14, amb_river: .1 }, 2.2); A.dawn(.5);
     A.sfx('sfx_rooster', { gain: .42, pan: -.45, at: .6 }); A.sfx('sfx_temple_bell', { gain: .24, pan: .55, at: 1.7 });
     await wait(id, PACE.black);
+    // the light comes up on the village from the air: low over the river, climbing over the ghat; then straight down over
+    // the roofs. The bansuri enters with the first picture, barely there; it opens up at the title
+    A.music('music_morning', { gain: .4, fade: 3.5, loop: true });
+    A.bed({ amb_river: .3, amb_birds: .5, amb_wind: .16 }, 1.2);
+    shot(DRONE.village); black(false); await wait(id, PACE.droneVillage);
+    A.bed({ amb_birds: .42, amb_wind: .24, amb_river: .06 }, .9);
+    shot(DRONE.roofs); await wait(id, PACE.droneRoofs);
     // 1 · the kettle on the chai stall's stove (pre-rendered insert; the live stall if the video isn't there)
     A.sfx('sfx_kettle', { gain: .6, fadeIn: .3 });
-    A.music('music_morning', { gain: .4, fade: 3.5, loop: true });   // the bansuri, barely there under the montage; it opens up at the title
     setTimeout(() => makePoster().catch(() => {}), 900);   // its big Hindi text takes a moment to draw: do it under the video, not when it's needed
     if (!await insert(id, 'kettle', PACE.kettle)) {
       const c = V?.prop('chai_stall')[0];
@@ -554,7 +592,8 @@ export function installStory(v) {
     // the hook
     A.bed({ amb_river: .42, amb_wind: .1, amb_birds: .14 }, .8); A.sfx('sfx_ripple', { gain: .45, at: .4 });
     A.music('music_morning', { gain: .65, fade: 3.5, loop: true });   // the bansuri carries the morning until the match cut
-    shot({ look: 'day', stop: 'piers', p: [26.5, 33.5, 1.6], t: [70, 60, 3.2], fov: 34, hand: 0, dur: 8 });
+    shot(DRONE.bridge); await fade(id, 0, 1000); await wait(id, PACE.droneIn + 400);   // down out of the haze onto the piers
+    shot(HOOK_SHOT);
     await PL.show('hook'); await fade(id, 0, 600); MO.word('अधूरा', { at: 1.1, hold: 1.8 }); await say(id, 'hook');
     // who he is, in the chai-stall mirror
     A.bed({ amb_birds: .5, amb_wind: .1, amb_river: .08 }, .8); A.dawn(.38); await PL.show('mirror'); A.sfx('sfx_glass_clink', { gain: .45, at: .2 }); await say(id, 'ravi');

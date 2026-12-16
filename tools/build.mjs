@@ -72,7 +72,7 @@ async function buildWorld() {
     return e;
   }
   const H = { meta, mats, ground, geo: {}, lay: {} };
-  for (const grp of ['built', 'blocks', 'wires']) { H.geo[grp] = {}; for (const [k, g] of Object.entries(geo[grp])) H.geo[grp][k] = mesh(g); }
+  for (const grp of ['built', 'blocks', 'wires', 'detail']) { if (!geo[grp]) continue; H.geo[grp] = {}; for (const [k, g] of Object.entries(geo[grp])) H.geo[grp][k] = mesh(g); }
   const T = geo.terrain;
   H.terrain = { nx: T.nx, ny: T.ny, GX: add(shuffle(gunzip64(T.GX))), GY: add(shuffle(gunzip64(T.GY))), Z: add(heights(new Float32Array(gunzip64(T.Z).buffer), T.nx)) };
 
@@ -163,7 +163,8 @@ async function buildTex() {
     });
     jobs.push(() => sharp(src).resize(128, 128, { fit: 'fill' }).webp({ quality: 72 }).toFile(out('tex', 'lo', name + '.webp')));
   }
-  for (const [n, lo] of [['built', 1024], ['blocks', 256], ['terrain', 512]]) {
+  for (const [n, lo] of [['built', 1024], ['blocks', 256], ['terrain', 512], ['detail', 512]]) {
+    if (!fs.existsSync(path.join(SRC, 'data', `lm_${n}.jpg`))) continue;
     const src = path.join(SRC, 'data', `lm_${n}.jpg`);
     jobs.push(() => basisu(['-ktx2', '-etc1s', '-q', '255', '-mipmap', '-y_flip', '-srgb', '-no_alpha', src, '-output_file', out('data', `lm_${n}.ktx2`)]));
     const tmp = path.join(os.tmpdir(), `lm_${n}_lo.png`);   // resized losslessly, then one lossy WebP encode

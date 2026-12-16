@@ -13,8 +13,8 @@ def arg(k, d):
     return argv[argv.index('--' + k) + 1] if '--' + k in argv else d
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..')); SRC = os.path.join(ROOT, 'source')
 OUT = arg('out', os.path.join(HERE, 'out')); os.makedirs(OUT, exist_ok=True)
-RES = {'built': int(arg('built', 4096)), 'blocks': int(arg('blocks', 2048)), 'terrain': int(arg('terrain', 4096))}
-SAMPLES = int(arg('samples', 512)); ONLY = arg('only', 'built,blocks,terrain').split(',')
+RES = {'built': int(arg('built', 4096)), 'blocks': int(arg('blocks', 2048)), 'terrain': int(arg('terrain', 4096)), 'detail': int(arg('detail', 2048))}
+SAMPLES = int(arg('samples', 512)); ONLY = arg('only', 'built,blocks,terrain,detail').split(',')
 J = lambda n: json.load(open(os.path.join(SRC, 'data', n + '.json')))
 meta, mats, ground, geo, lay = J('meta'), J('mats'), J('ground'), J('geo'), J('layout')
 def gun(s, dt):
@@ -60,7 +60,7 @@ def albedo(mname):
     tx = m.get('fit') or m.get('tex')
     return t * (tex_mean(tx) if tx else 1)
 
-objs = {'built': [], 'blocks': [], 'terrain': []}
+objs = {'built': [], 'blocks': [], 'terrain': [], 'detail': []}
 def add_mesh(name, P, I, U1, mat, group):
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in P], [], [tuple(f) for f in I])
@@ -72,7 +72,7 @@ def add_mesh(name, P, I, U1, mat, group):
     o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); objs[group].append(o); return o
 
 t0 = time.time()
-for grp in ['built', 'blocks']:
+for grp in [g_ for g_ in ['built', 'blocks', 'detail'] if g_ in geo]:
     for mname, g in geo[grp].items():
         P = gun(g['pos'], np.float32).reshape(-1, 3); I = gun(g['idx'], np.uint32).reshape(-1, 3); U1 = gun(g['uv1'], np.float32).reshape(-1, 2)
         Pb = np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1)            # three (x, y up, z) -> Blender (x, y = -z, z up)
@@ -107,7 +107,7 @@ at.data.foreach_set('color', np.concatenate([np.clip(c * 1.0, 0, .9), np.ones((l
 print(f'scene built in {time.time() - t0:.1f}s:', {k: len(v) for k, v in objs.items()}, 'albedo means', {k: np.round(v, 3).tolist() for k, v in cols.items()})
 
 # one object per group: Blender bakes each selected object in its own pass, so 62 objects cost 62 setups
-for grp in ['built', 'blocks']:
+for grp in [g_ for g_ in ['built', 'blocks', 'detail'] if objs[g_]]:
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs[grp]: o.select_set(True)
     bpy.context.view_layer.objects.active = objs[grp][0]; bpy.ops.object.join(); objs[grp] = [bpy.context.view_layer.objects.active]
@@ -132,7 +132,7 @@ def old_lin(grp):
     bpy.data.images.remove(im); return px ** 2.2 * meta['lightmaps'][grp]['scale']
 
 stats = {}
-for grp in [g for g in ['built', 'blocks', 'terrain'] if g in ONLY]:
+for grp in [g for g in ['built', 'blocks', 'terrain', 'detail'] if g in ONLY and objs[g]]:
     r = RES[grp]; res = []
     for k, (sun_on, flt) in enumerate([(False, {'DIRECT'}), (True, {'INDIRECT'})]):
         img = bpy.data.images.new(f'{grp}_{k}', r, r, alpha=True, float_buffer=True); img.colorspace_settings.name = 'Non-Color'
@@ -153,6 +153,7 @@ for grp in [g for g in ['built', 'blocks', 'terrain'] if g in ONLY]:
     out = bpy.data.images.new(f'lm_{grp}', r, r, alpha=True, float_buffer=True); out.colorspace_settings.name = 'Non-Color'
     out.pixels.foreach_set(tot.ravel()); out.filepath_raw = os.path.join(OUT, f'lm_{grp}.exr'); out.file_format = 'OPEN_EXR'; out.save()
     # compare with the old map (sampled at the new map's resolution): brightness ratio and how alike they are
+    if not os.path.exists(os.path.join(SRC, 'data', f'lm_{grp}.jpg')): print(grp, 'baked (no earlier map to compare)'); continue
     old = old_lin(grp); oh = old.shape[0]
     idx = (np.arange(r) * oh // r)
     o2 = old[idx][:, idx]; nw = tot[..., :3]
