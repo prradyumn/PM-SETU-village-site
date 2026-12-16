@@ -50,6 +50,11 @@ export const PROPS = [
   ['firewood_stack', -25.0, -38.6, 90], ['firewood_stack', 3.9, -24.0, -90],
   ['charpai', -27.4, -30.4, 20], ['tulsi_chaura', -26.2, -41.6, 0], ['tulsi_chaura', 4.9, -37.5, 0],
   ['matka_pair', -24.7, -28.2, -90], ['plastic_drum_blue', 3.7, -28.6, 0],
+  // Ravi's lane, which the dawn shots look down: the everyday things that live against walls and by gates (clear of the two
+  // painted walls and of the paths he walks, gate -> lane at x -32.5 and the lane itself at y -8.4 .. -10)
+  ['matka_pair', -21.9, -6.6, 0], ['steel_bucket', -21.0, -6.75, 0], ['tulsi_chaura', -25.3, -6.9, 0], ['plastic_drum_blue', -23.0, -6.8, 0],
+  ['clay_planter', -14.6, -15.75, 180], ['firewood_stack', -23.6, -15.9, 180], ['dung_cake_stack', -21.9, -15.7, 20],
+  ['charpai', -27.8, -7.2, 8],   // (nothing between the lane camera and Ravi's yard: that shot is his)
   // the open ground on the way to the fields and the ITI
   ['tractor', -40.5, -47.2, 122],
   // the ghat: a pennant over the steps, chairs by the old tea stall, a bucket by the water

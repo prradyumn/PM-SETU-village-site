@@ -135,6 +135,7 @@ async function buildSky() {
 const webpQ = (src, dst, q) => run('cwebp', ['-quiet', '-m', '6', '-q', String(q), '-sharp_yuv', '-metadata', 'none', src, '-o', dst]);   // lossy WebP, a third to two thirds smaller than the JPGs
 const KEEP = ['clouds.jpg', 'waternormals.jpg'];
 const UNUSED = ['bark', 'field', 'ghat_stone'];   // no material in the world data uses these (request trace, December 2026): not shipped
+const HI_N = ['brick_n', 'plaster_n', 'plaster_peel_n', 'mud_plaster_n', 'wood_n', 'concrete_n', 'ground_mud_n'];
 async function buildTex() {
   const jobs = [], srcT = path.join(SRC, 'tex');
   for (const f of fs.readdirSync(srcT)) {
@@ -144,8 +145,10 @@ async function buildTex() {
       jobs.push(() => f === 'clouds.jpg' ? webpQ(src, out('tex', 'clouds.webp'), 88) : sharp(src).webp({ quality: 84, smartSubsample: false }).toFile(out('tex', name + '.webp')));
       continue;
     }
-    if (name.endsWith('_n')) {
-      jobs.push(() => sharp(src).resize(512, 512, { kernel: 'lanczos3' }).webp({ quality: 92, smartSubsample: false }).toFile(out('tex', name + '.webp')));
+    if (name.endsWith('_n') || name.endsWith('_arm')) {
+      // the scanned wall/ground sets (Poly Haven) keep 1024 px normals: their mortar joints and cracks are what the camera sees up close
+      const px = name.endsWith('_arm') ? 512 : HI_N.includes(name) ? 1024 : 512;
+      jobs.push(() => sharp(src).resize(px, px, { kernel: 'lanczos3' }).webp({ quality: 92, smartSubsample: false }).toFile(out('tex', name + '.webp')));
       continue;
     }
     const alpha = f.endsWith('.webp');

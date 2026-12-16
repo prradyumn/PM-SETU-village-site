@@ -1,1 +1,1 @@
-{"mud": {"tex": "ground_mud", "tile": 3.5}, "grass": {"tex": "ground_grass", "tile": 4.0}, "sand": {"tex": "ground_sand", "tile": 3.0}, "road": {"tex": "road", "tile": 4.5}, "field": {"tex": "ground_mud", "tile": 3.0}}
+{"mud": {"tex": "ground_mud", "tile": 3.0}, "grass": {"tex": "ground_grass", "tile": 4.0}, "sand": {"tex": "ground_sand", "tile": 3.0}, "road": {"tex": "road", "tile": 4.5}, "field": {"tex": "ground_mud", "tile": 3.0}}

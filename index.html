@@ -109,7 +109,7 @@ function swapTexture(lo, hi) {
   for (const k of SAMPLER) hi[k] = lo[k];
   hi.repeat.copy(lo.repeat); hi.offset.copy(lo.offset); hi.center.copy(lo.center); hi.rotation = lo.rotation; hi.needsUpdate = true;
   for (const u of slotUniforms) if (u.value === lo) u.value = hi;
-  scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'lightMap', 'alphaMap']) if (m[k] === lo) m[k] = hi; });
+  scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'lightMap', 'alphaMap', 'aoMap', 'roughnessMap']) if (m[k] === lo) m[k] = hi; });
   lo.dispose(); renderer.shadowMap.needsUpdate = true;
   try { renderer.initTexture(hi); } catch (e) {}   // upload now, while it streams in, not at the first cut that sees it
 }
@@ -126,6 +126,9 @@ function loTex(url, srgb) {
   return t;
 }
 function tex(name, ext = 'jpg', srgb = true) {
+  if (name.endsWith('_arm')) return slot(name, 2, () => {         // AO + roughness (R, G): no occlusion, full roughness until it arrives
+    const t = new THREE.DataTexture(new Uint8Array([255, 255, 0, 255]), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; return t;
+  }, () => texLoader.loadAsync(`tex/${name}.webp`));
   if (name.endsWith('_n')) return slot(name, 2, () => {           // normals: flat until the real map arrives
     const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; return t;
   }, () => texLoader.loadAsync(`tex/${name}.webp`));
@@ -354,7 +357,9 @@ function patch(mat, key, fn) {
 }
 
 // ---------------------------------------------------------------- built geometry (houses, ghat, piers…)
-const NORMALS = { brick: 1.0, plaster: 0.7, plaster_peel: 1.0, concrete: 0.7, ghat_stone: 1.1, tin: 1.0, roof_tile: 1.2, wood: 0.9, hay: 1.0 };
+const NORMALS = { brick: 1.0, plaster: 0.8, plaster_peel: 1.0, peel_old: 1.0, mud_plaster: 1.0, concrete: 0.8, ghat_stone: 1.1, concrete_old: 0.7, tin: 1.0, roof_tile: 1.2, wood: 0.9, hay: 1.0 };
+const AO_K = { brick: .55, concrete: .7 };   // brick's deep mortar joints would darken the whole wall at full strength
+const ARM = new Set(['brick', 'plaster', 'plaster_peel', 'mud_plaster', 'concrete', 'wood', 'ground_mud']);
 const GRIMY = /^(pl_|brick|boundary|block|pier|plinth|concrete|mud_wall)/;
 const WET = /^(ghat_stone|pier)$/;
 const hm0 = lay.hmap;
@@ -366,7 +371,7 @@ function groundAtT(xb, yb) {
 const RUSTY = { tin: .6, shutter_a: .45, shutter_b: .45, shutter_c: .45, pump: .5, drain: .35, pole: .3, metal: .28 };
 function rust(mat, amt) {
   patch(mat, 'rust' + amt.toFixed(2), sh => {
-    sh.uniforms.tGr = U(tex('plaster_peel'));
+    sh.uniforms.tGr = U(tex('peel_old'));
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpR; varying vec3 vWnR;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWpR = (modelMatrix * vec4(transformed, 1.0)).xyz; vWnR = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpR; varying vec3 vWnR; uniform sampler2D tGr;')
@@ -385,10 +390,10 @@ function rust(mat, amt) {
 // rain streaks from the top, splash-back dirt and damp at the foot of walls, large-scale blotches: breaks the tiled look
 function grime(mat, amt) {
   patch(mat, 'grime' + amt.toFixed(2), sh => {
-    sh.uniforms.tGr = U(tex('plaster_peel'));
+    sh.uniforms.tGr = U(tex('peel_old'));
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aH; varying float vH; varying vec3 vWp; varying vec3 vWn;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvH = aH; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vWp; varying vec3 vWn; uniform sampler2D tGr;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vWp; varying vec3 vWn; uniform sampler2D tGr;\n#define SOOT_N 15\nconst vec2 SOOT[SOOT_N] = vec2[](vec2(-27.0, 62.0), vec2(-28.0, 38.5), vec2(-26.6, 27.0), vec2(-27.0, -5.0), vec2(-26.0, -20.0), vec2(4.0, 55.0), vec2(5.0, 40.5), vec2(4.5, 25.0), vec2(4.2, 10.0), vec2(5.0, -15.0), vec2(-43.6, 35.0), vec2(-38.0, 57.5), vec2(-46.0, -2.0), vec2(7.0, -40.0), vec2(-27.0, -46.0));')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           float vert = 1.0 - abs(vWn.y);
@@ -399,6 +404,10 @@ function grime(mat, amt) {
           float g = foot * 0.5 + (1.0 - smoothstep(0.30, 0.62, streak)) * vert * 0.22 + (1.0 - smoothstep(0.25, 0.6, blot)) * 0.08;
           vec3 dirt = mix(vec3(0.50, 0.46, 0.40), vec3(0.36, 0.38, 0.30), foot);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * dirt * 1.6, clamp(g * ${amt.toFixed(2)}, 0.0, 0.85));
+          // soot: the walls beside each household's kitchen fire (life.js HEARTHS), blackened from knee height to the eaves
+          { float dH = 99.0; for (int i = 0; i < SOOT_N; i++) dH = min(dH, length(vWp.xz - SOOT[i]));
+            float soot = (1.0 - smoothstep(0.5, 1.9 + blot * 0.8, dH)) * smoothstep(0.25, 0.9, vH) * (1.0 - smoothstep(2.2, 3.4, vH + blot)) * vert;
+            diffuseColor.rgb *= 1.0 - clamp(soot * (0.45 + 0.4 * streak), 0.0, 0.7); }
           // close up (walking past a wall), fine pores and speckle that the tiling texture is too soft to hold
           float near = 1.0 - smoothstep(2.5, 11.0, length(vWp - cameraPosition));
           if (near > ${Q.has('noDetail') ? '2.0' : '0.0'}) { float det = texture2D(tGr, q * 2.7).g * 0.6 + texture2D(tGr, q * 7.3 + 0.37).g * 0.4;
@@ -458,6 +467,8 @@ function buildGroup(groupName, lm, lmScale) {
       side: mname.startsWith('cloth') ? THREE.DoubleSide : THREE.FrontSide,
     });
     if (m.tex && NORMALS[m.tex]) { mat.normalMap = tex(m.tex + '_n', 'jpg', false); mat.normalScale = new THREE.Vector2(NORMALS[m.tex], NORMALS[m.tex]); }
+    // scanned surfaces carry their own cavity occlusion (mortar joints, cracks, plank gaps) and roughness variation
+    if (m.tex && ARM.has(m.tex)) { const a = tex(m.tex + '_arm', 'jpg', false); mat.aoMap = a; mat.aoMapIntensity = AO_K[m.tex] ?? .9; mat.roughnessMap = a; }
     if (GRIMY.test(mname)) grime(mat, mname.startsWith('pl_') ? 1.0 : 0.6);
     else if (/^(wood|door_)/.test(mname)) grime(mat, .4);
     if (RUSTY[mname] && !Q.has('noRust')) rust(mat, RUSTY[mname]);

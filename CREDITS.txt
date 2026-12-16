@@ -6,7 +6,8 @@ https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite
 licensed under the Apache License 2.0 (full text below), bundled unmodified
 together with three.js 0.187 (MIT) into gsl_bundle.js.
 The village viewer loads three.js 0.170 (MIT), postprocessing and n8ao from jsDelivr.
-All scenes, splats, textures and lab models are original work made for this project.
+All scenes, splats and lab models are original work made for this project; the scanned village surface textures
+are CC0 from Poly Haven (listed at the end), the rest of the textures are original.
 
 ---------------------------------------------------------------- three.js
 The MIT License
@@ -828,3 +829,15 @@ from cdn.jsdelivr.net through the import map. The handwritten words use the Kala
 Font License 1.1) from Google Fonts. assets/story/beats.json (the score's beat grid, for cutting on the beat) is computed
 offline by tools/beats.mjs (spectral flux and autocorrelation in plain Node, FFmpeg as an external decoder); nothing
 from it is shipped but the JSON.
+
+---------------------------------------------------------------- village surface textures (Poly Haven, CC0)
+Scanned PBR sets from Poly Haven (https://polyhaven.com), CC0 1.0 Universal: no attribution required, credited as a courtesy.
+Colour resampled to 1024 px and matched to the village's grade; normal maps and AO/roughness kept (source/tex, tex/).
+  brick         <- Red Bricks 04              Rob Tuytel                       https://polyhaven.com/a/red_bricks_04
+  plaster       <- Concrete Wall 003          Dimitrios Savva, Rico Cilliers   https://polyhaven.com/a/concrete_wall_003
+  plaster_peel  <- Damaged Plaster            Amal Kumar                       https://polyhaven.com/a/damaged_plaster
+  mud_plaster   <- Clay Plaster               Amal Kumar                       https://polyhaven.com/a/clay_plaster
+  ground_mud    <- Dry Mud Field 001          Rob Tuytel, Rico Cilliers        https://polyhaven.com/a/dry_mud_field_001
+  wood          <- Weathered Planks           Dario Barresi, Dimitrios Savva   https://polyhaven.com/a/weathered_planks
+  concrete      <- Dirty Concrete             Rob Tuytel                       https://polyhaven.com/a/dirty_concrete
+  Licence: CC0 1.0 Universal  <https://creativecommons.org/publicdomain/zero/1.0/>
