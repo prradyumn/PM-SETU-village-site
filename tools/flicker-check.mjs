@@ -4,7 +4,7 @@
 //        meshes/materials. Top-level nodes matching --alt (default ^(stage|lod)_?\d, case-insensitive) are alternatives
 //        shown one at a time (the house's stage_0..5), so they are not tested against each other.
 //   node flicker-check.mjs live [--detail text]           the same over the live village scene (built groups + life props)
-//   node flicker-check.mjs jitter [--at x,y,z --look x,y,z] [--still] [--query "&noao"] [--out dir]
+//   node flicker-check.mjs jitter [--at x,y,z --look x,y,z] [--still] [--tier N] [--query "&noao"] [--out dir]
 //        renders 14 frames, camera stepping 1 cm per frame (or held still with --still), and writes a heat map of
 //        per-pixel temporal jitter: red = pixels that change frame to frame although the shot barely moves.
 //        Positions are Blender coordinates (x, y, height above ground). Default: Ravi's home lane.
@@ -64,7 +64,7 @@ async function page(query, vp = { width: 1600, height: 900 }) {
   const p = await b.newPage({ viewport: vp });
   await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const s = document.createElement('style');
     s.textContent = 'body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}'; document.head.appendChild(s); }));
-  await p.goto(`http://127.0.0.1:${server.address().port}/?noStory&tier=0&nograin${query}`);
+  await p.goto(`http://127.0.0.1:${server.address().port}/?noStory&tier=${arg('tier', '0')}&nograin${query}`);
   await p.waitForFunction(() => window.__ready && window.__v.village, null, { timeout: 180000 });
   await p.waitForFunction(() => window.__full, null, { timeout: 120000 }).catch(() => {});
   return { p, close: async () => { await b.close(); server.close(); } };

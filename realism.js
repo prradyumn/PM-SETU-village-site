@@ -18,8 +18,13 @@ export function installRealism(v) {
         // dither, so what's left reads as the film grain laid over it later
         float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
         vec2 d = (vUv - uSun) * (1. / 36.) * .92; vec2 p = vUv + d * (.5 - jit); float decay = 1.; vec3 acc = vec3(0.);
-        for (int i = 0; i < 36; i++) { p -= d; vec3 s = texture2D(tDiffuse, p).rgb;
-          float l = dot(s, vec3(.2126,.7152,.0722)); acc += s * smoothstep(.72, 1.35, l) * decay; decay *= .955; }
+        // a step that leaves the picture counts for nothing, fading out over the last few percent: the edge pixel repeated
+        // (clamping) lit the whole frame in one step the moment the sky's first row came into a tilting shot
+        // (the march only ever heads for the sun, so once it is out it stays out: stop there. With the sun well off screen
+        // that is most of the 36 reads of most pixels, about a fifth of the frame's GPU time from the air)
+        for (int i = 0; i < 36; i++) { p -= d; vec2 m = min(p, 1. - p); if (min(m.x, m.y) <= 0.) break;
+          vec3 s = textureLod(tDiffuse, p, 0.).rgb; vec2 e = smoothstep(vec2(0.), vec2(.06), m);
+          float l = dot(s, vec3(.2126,.7152,.0722)); acc += s * smoothstep(.72, 1.35, l) * decay * e.x * e.y; decay *= .955; }
         vec2 q = (vUv - uSun) * vec2(uAspect, 1.); float fall = exp(-dot(q, q) * 2.2);
         gl_FragColor = vec4(base.rgb + acc * (1. / 36.) * uAmt * vec3(1., .86, .66) * (.35 * uSpread + .65 * fall), base.a);   // spread: the scattered glow over the whole frame (0 keeps it round the sun)
       }`,

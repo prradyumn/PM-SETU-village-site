@@ -58,6 +58,7 @@ import { N8AOPass } from 'n8ao';
 import { makeGlassPortal } from './portal.js';
 
 const Q = new URLSearchParams(location.search);
+const EV = Q.has('trace') ? (window.__evLog = [], (k, d) => window.__evLog.push({ t: performance.now(), k, d })) : null;   // ?trace: load and camera events for the flicker checks
 const GRASS_ON = !Q.has('noGrass');   // ?noGrass: the old cards only, for comparison
 const RENDER = Q.has('shot');
 if (RENDER) document.body.classList.add('render');
@@ -103,23 +104,25 @@ function plainTex(url, cs = THREE.NoColorSpace) {   // single-tier textures that
   return t;
 }
 
+// (While the film plays, a finished download waits for a cut or a covered screen before it goes in: story.js, v.swapGate.)
 // Texture slots: the first view uses tiny copies (tex/lo, data/lo, flat normals); once the village is on screen the full
 // GPU-compressed KTX2 versions stream in and replace them wherever they are referenced (materials + shader uniforms).
 const slots = {}, slotUniforms = [], upgrades = [];
 const U = t => { const u = { value: t }; slotUniforms.push(u); return u; };
 const SAMPLER = ['wrapS', 'wrapT', 'anisotropy', 'channel', 'colorSpace', 'magFilter'];
-function swapTexture(lo, hi) {
+function swapTexture(lo, hi, key) {
   for (const k of SAMPLER) hi[k] = lo[k];
   hi.repeat.copy(lo.repeat); hi.offset.copy(lo.offset); hi.center.copy(lo.center); hi.rotation = lo.rotation; hi.needsUpdate = true;
   for (const u of slotUniforms) if (u.value === lo) u.value = hi;
   scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'lightMap', 'alphaMap', 'aoMap', 'roughnessMap']) if (m[k] === lo) m[k] = hi; });
   lo.dispose(); renderer.shadowMap.needsUpdate = true;
+  EV?.('swap', key); window.__v?.aaa?.hold(700);
   try { renderer.initTexture(hi); } catch (e) {}   // upload now, while it streams in, not at the first cut that sees it
 }
 function slot(key, prio, makeLo, loadHi) {
   if (slots[key]) return slots[key].cur;
   const s = slots[key] = { cur: makeLo() };
-  upgrades.push({ prio, run: async () => { const hi = await loadHi(); swapTexture(s.cur, hi); s.cur = hi; } });
+  upgrades.push({ prio, run: async () => { const hi = await loadHi(); await window.__v?.swapGate?.(); swapTexture(s.cur, hi, key); s.cur = hi; } });
   return s.cur;
 }
 function loTex(url, srgb) {
@@ -144,7 +147,7 @@ function lmTex(name) {
 async function upgradeAll() {        // full-quality textures, most visible first, a few at a time
   const q = upgrades.sort((a, b) => a.prio - b.prio).slice();
   await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) { const u = q.shift(); try { await u.run(); } catch (e) { console.warn('texture upgrade failed', e); } } }));
-  renderer.shadowMap.needsUpdate = true; window.__full = true;
+  renderer.shadowMap.needsUpdate = true; window.__full = true; EV?.('full');
 }
 
 // ---------------------------------------------------------------- data: one binary (see tools/build.mjs)
@@ -343,6 +346,7 @@ function placeShadow(center) {
   c.x = Math.round(c.x / texel) * texel; c.y = Math.round(c.y / texel) * texel; c.applyMatrix4(_lv);
   const key = `${c.x.toFixed(3)},${c.y.toFixed(3)},${c.z.toFixed(3)},${shadowExtent}`;
   if (key === shadowKey) return;
+  if (EV && !shadowKey.endsWith(',' + shadowExtent)) EV('shadowExt', shadowExtent);
   shadowKey = key;
   SC.left = -shadowExtent; SC.right = shadowExtent; SC.top = shadowExtent; SC.bottom = -shadowExtent; SC.updateProjectionMatrix();
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(sunDir, 800);
@@ -1329,6 +1333,7 @@ function flyLift(a, b) {
   return Math.min(lift, 90);
 }
 function goStop(key, instant = false) {
+  EV?.('stop', key);
   const s = STOPS[key]; shadowExtent = s.ext;
   const p = toThree(...s.p), t = toThree(...s.t);
   evTarget = s.ev || 1.0;
@@ -1587,7 +1592,7 @@ function frame() {
     // snap to a few fixed steps and only move when well past one, so depth precision stays put while the camera moves
     const steps = [0.4, 1, 2.5, 6, 15, 25];
     let nr = steps[0]; for (const st of steps) if (st <= want) nr = st;
-    if (nr !== camera.near && (nr > camera.near ? want > camera.near * 1.6 || camera.near === steps[0] && want >= 1 : want < camera.near * 0.8)) { camera.near = nr; camera.updateProjectionMatrix(); }
+    if (nr !== camera.near && (nr > camera.near ? want > camera.near * 1.6 || camera.near === steps[0] && want >= 1 : want < camera.near * 0.8)) { EV?.('near', nr); camera.near = nr; camera.updateProjectionMatrix(); }
   }
   const PL = window.__v.play;
   // the student heading for the portal: start fetching the lab before they reach it
@@ -1603,7 +1608,9 @@ function frame() {
   cullCrops(); grass?.update();
   wirePix.value = 2 * Math.tan(camera.fov * PI / 360) / (innerHeight * renderer.getPixelRatio());
   const sq = stats && stats.begin();
-  composer.render(dt);
+  // while the film has the village fully covered (a plate, an insert, black: story.js sets __v.covered) it is drawn 10 times
+  // a second, enough to keep the shadow map and the next cut warm; the GPU goes to what is on screen
+  if (!window.__v.covered || ++coverN % 6 === 0) composer.render(dt);
   if (stats) stats.end(sq);
   if (saveReq) { const { name, r } = saveReq; saveReq = null; renderer.domElement.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name + '.png'; a.click(); r(b); }, 'image/png'); }
   frames++;
@@ -1617,7 +1624,7 @@ function frame() {
 // ---------------------------------------------------------------- ITI lab: a liquid portal floats at the new campus's main door
 // You walk into it yourself: as the student, or in Walk mode. Passing through the liquid hands over to the splat lab (lab.js,
 // Gaussian-Splat-Lite), which starts on the far side of the portal. No snapshot, no camera push, no zoom.
-let paused = false, labOpen = false, portal = null;
+let paused = false, labOpen = false, portal = null, coverN = 0;
 Object.defineProperty(window, '__labOpen', { get: () => labOpen });   // read by tools/log-capture.mjs to cut clips
 // Portal glass is real transmission: three.js r170 redraws everything behind it into a full-size, 4x MSAA target each frame
 // (newer three.js has transmissionResolutionScale for this). Seen through rippled liquid, a half-size target without MSAA
@@ -1750,8 +1757,8 @@ if (aaaM) window.__v.aaa = (await aaaM).install();
 if (!Q.has('noLife')) { try { window.__v.village = await (await import('./life.js')).installLife(window.__v); } catch (err) { console.warn('Village life unavailable', err); } }
 // Ravi's home (economy.js, a 2 MB model) first appears minutes into the story or at its own stop, so the first frame doesn't
 // wait for it: it loads right after (startEconomy below); the story and the home button wait for v.econReady
-let econGo; window.__v.econReady = Q.has('noEconomy') ? Promise.resolve(null) : new Promise(r => { econGo = r; }).then(() => import('./economy.js'))
-  .then(m => m.installEconomy(window.__v)).then(E => { window.__v.econ = E; renderer.compileAsync(scene, camera).catch(() => {}); return E; })
+let econGo; window.__v.econReady = Q.has('noEconomy') ? Promise.resolve(null) : new Promise(r => { econGo = r; }).then(() => (EV?.('econ0'), window.__v.aaa?.hold(2500), import('./economy.js')))
+  .then(m => (EV?.('econImported'), m.installEconomy(window.__v))).then(E => { window.__v.econ = E; EV?.('econCompile0'); window.__v.aaa?.hold(1500); renderer.compileAsync(scene, camera).then(() => { EV?.('econCompile1'); window.__v.aaa?.hold(600); }).catch(() => {}); return E; })
   .catch(err => { console.warn('Economy unavailable', err); return null; });
 // story mode: one button plays the whole film (story.js), once the student can walk
 if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v)).catch(err => console.warn('Story unavailable', err));

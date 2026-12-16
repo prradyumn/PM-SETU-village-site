@@ -127,6 +127,7 @@ export function install(v = window.__v) {
   let elapsed=0,frames=0,slow=0,good=0,settle=1600,best=0;
   const failed=new Array(scales.length).fill(0);
   const refresh=()=>{const r=RATES.find(x=>x>=best*.94);return r||best;};
+  const TL=query.has('trace')?(window.__tierLog=[]):null, log=(from,fps)=>TL?.push({t:performance.now(),from,to:tier,fps,shot:window.__shotN||0});
   function tick(dt,focus,extent){
     const ms=performance.now();
     dustMaterial.uniforms.uTime.value+=dt;
@@ -149,16 +150,39 @@ export function install(v = window.__v) {
     const fps=frames/elapsed;elapsed=0;frames=0;
     best=Math.max(best,fps);
     const cap=refresh();
-    if(fps<cap*.86){good=0;if(++slow>=2&&tier<scales.length-1){failed[tier]++;tier++;slow=0;configure();settle=ms+900;}}
+    if(fps<cap*.86){good=0;if(++slow>=2&&tier<scales.length-1){slow=0;
+      if(filming)queued=1;      // the film: never mid-shot (AO, MSAA and the render scale would all pop on screen); atCut() applies it
+      else{failed[tier]++;tier++;log(tier-1,fps);configure();settle=ms+900;}}}
     else{slow=0;
-      if(fps>=cap*.97&&tier>0&&failed[tier-1]<2&&++good>=Math.round(4*(1+failed[tier-1]*2))){tier--;good=0;configure();settle=ms+900;}}
+      // no steps back up while the film runs: its shots differ too much in cost for one light shot to speak for the next
+      if(!filming&&fps>=cap*.97&&tier>0&&failed[tier-1]<2&&++good>=Math.round(4*(1+failed[tier-1]*2))){tier--;good=0;log(tier+1,fps);configure();settle=ms+900;}}
+  }
+  // known heavy work (texture uploads, a module arriving, shader compiles, a cut to a new place) is not the GPU being slow:
+  // don't judge the frame rate until it is over
+  function hold(dur=600){settle=Math.max(settle,performance.now()+dur);elapsed=0;frames=0;slow=0;}
+  // The film. Its tier only ever changes on a cut (story.js calls atCut() from shot()), where nothing on screen carries over.
+  // On a base M chip or integrated graphics it runs one notch above the bottom, 1x with MSAA: measured on a base M5 at the
+  // Air's size, the drone shots over the whole village reach 78 fps there uncapped, 54 a step up and 44 at the free-roam
+  // start tier, so anything higher drops frames in the opening and then steps down in the middle of it.
+  let filming=false,queued=0,filmTier=-1;
+  function film(on){
+    if(on===filming)return;filming=on;queued=0;hold(on?2500:1500);
+    if(on)filmTier=modest&&!phone&&!query.has('tier')&&!query.has('record')?Math.max(tier,ladder.length-2):-1;
+  }
+  function atCut(){
+    if(!filming)return;
+    let to=tier;
+    if(filmTier>=0){to=Math.max(to,filmTier);filmTier=-1;}
+    if(queued){queued=0;if(to===tier&&tier<scales.length-1){failed[tier]++;to=tier+1;}}
+    if(to!==tier){const from=tier;tier=to;log(from,0);configure();}
+    hold(900);
   }
   function set(name,on){if(!(name in flags))throw new RangeError('Unknown village effect '+name);
     flags[name]=!!on;configure();cachedExtent=0;}
   configure();addEventListener('resize',configure);
   // the village frees its shadow map while the lab is open: redraw it on the next tick
   function invalidate(){cachedExtent=0;cachedFocus.set(Infinity,0,0);}
-  return {flags,set,tick,invalidate,refresh:configure,sound,get tier(){return tier},get cap(){return refresh()}};
+  return {flags,set,tick,invalidate,hold,film,atCut,refresh:configure,sound,get tier(){return tier},get cap(){return refresh()}};
 }
 
 function ambience(v){

@@ -160,6 +160,8 @@ export function installStory(v) {
   const tgt = new THREE.Vector3(), focusV = new THREE.Vector3();
   function shot(o) {
     window.__shotN = (window.__shotN || 0) + 1; shotFrame = frameNo;   // a new camera set-up: tools/log-capture.mjs cuts its clips here
+    v.aaa?.atCut?.();   // a quality step the frame rate asked for waits for a cut (aaa.js)
+    openGate();         // and so do the full-size textures still arriving
     if (o.stop) v.goStop(o.stop, true);
     if (o.look) v.gradeLook?.(o.look);   // the colourist's look for this scene group (grade/GRADING_BRIEF.md), cut with the picture
     const P0 = G(o.p), T0 = G(o.t), P1 = o.p2 ? G(o.p2) : P0.clone(), T1 = o.t2 ? G(o.t2) : T0.clone();
@@ -361,6 +363,9 @@ export function installStory(v) {
     let labOut = false; const exitHook = v.onLabExit; v.onLabExit = () => { labOut = true; exitHook?.(); }; restoreExit = () => { v.onLabExit = exitHook; };
     await fade(id, 1, 400);
     document.body.classList.add('story'); orbit.enabled = false; st.classList.add('on');
+    // pressed play while the village's full-size textures were still arriving: let them land under the black (a few seconds
+    // at most), not as stutter through the opening drone shot
+    if (!window.__full) await until(id, () => window.__full, 5000).catch(e => { if (e === CANCEL) throw e; });
     E?.closeHome(); E?.setStage(0);
     if (CHAPTER_MUSIC[from]) A.music(CHAPTER_MUSIC[from][0], { gain: .7, fade: 2, offset: CHAPTER_MUSIC[from][1] });
 
@@ -422,10 +427,9 @@ export function installStory(v) {
         await wait(id, PACE.title);
       } else await wait(id, 1200);
     }
-    P.stop();
     // 6 · whip to the ghat at sunrise: the sun, the flare, the factory's smoke, the river holding all of it
     A.bed({ amb_river: .5, amb_birds: .35, amb_wind: .12 }, .5);
-    await whip(-1, () => shot({ look: 'ghat', stop: 'ghat', p: [15.6, .4, 1.75], t: [120, -30, 16.4], p2: [16.0, .25, 1.75], fov: 50, hand: .2, dur: 5 }));
+    await whip(-1, () => (P.stop(), shot({ look: 'ghat', stop: 'ghat', p: [15.6, .4, 1.75], t: [120, -30, 16.4], p2: [16.0, .25, 1.75], fov: 50, hand: .2, dur: 5 })));   // Ravi leaves the picture on the cut, not at the start of the whip
     await wait(id, PACE.ghat);
     // 7 · the unfinished piers from the reeds (the hook's bridge, seen for real now): a hard cut into near-silence
     A.bed({ amb_river: .45, amb_wind: .2 }, .3); A.dawn(0);
@@ -460,8 +464,8 @@ export function installStory(v) {
         A.muffle(900, 1.2); await line; await wait(id, Math.max(800, 5200 - (performance.now() - t0))); hidePlate(300); A.muffle(20000, .3); await wait(id, 300); }
       else await line; }
     // 11 · the poster on the street wall
-    P.stop(); A.bed({ amb_birds: .3, amb_wind: .1 }, .4); await wait(id, 200);
-    { v.goStop('street', true); const ps = await makePoster(); scene.add(ps.mesh);
+    A.bed({ amb_birds: .3, amb_wind: .1 }, .4); await wait(id, 200);
+    { P.stop(); v.goStop('street', true); const ps = await makePoster(); scene.add(ps.mesh);
       shot({ look: 'day', p: [ps.wx - 3.6, ps.y - 1.6, 1.75 + ps.gz - v.groundAt(ps.wx - 3.6, ps.y - 1.6)], t: [ps.wx, ps.y, 2.0 + ps.gz - v.groundAt(ps.wx, ps.y)], p2: [ps.wx - 2.4, ps.y - 1.0, 1.85 + ps.gz - v.groundAt(ps.wx - 2.4, ps.y - 1.0)], fov: 34, hand: .4, dur: 7, focus: ps.mesh, ap: .9 });
       await wait(id, 400); await say(id, 'news'); await wait(id, 300); }
     // 12 · across the fields towards the campus
@@ -647,7 +651,7 @@ export function installStory(v) {
 
   // ---------------------------------------------------------------- start / stop
   function cleanup() {
-    run++; cancelled?.resolve(); showSub(null); caption(null); end.classList.remove('on', 'wall'); st.classList.remove('ended', 'vert'); hots.classList.remove('on'); endInsert(); PL.clear(); MO.clear(); if (v.clouds) v.clouds.speed = 1; clipStage(5, null);
+    run++; cancelled?.resolve(); v.aaa?.film?.(false); showSub(null); caption(null); end.classList.remove('on', 'wall'); st.classList.remove('ended', 'vert'); hots.classList.remove('on'); endInsert(); PL.clear(); MO.clear(); if (v.clouds) v.clouds.speed = 1; clipStage(5, null);
     for (const a of Object.values(vo)) { try { a.pause(); } catch (e) {} }
     A.stopAll(.8);
     if (ambWasOn && v.aaa) { try { v.aaa.set('ambience', true); } catch (e) {} } ambWasOn = null;
@@ -662,8 +666,11 @@ export function installStory(v) {
   // play() the whole film; play({ from: 1 | 2 | 3 }) a chapter onwards; play({ cut: 'short' }) the 60-second 9:16 cut
   async function play(o = {}) {
     A.init(); cleanup(); const id = run; let res;
-    if (!v.econ && v.econReady) await Promise.race([v.econReady, new Promise(r => setTimeout(r, 20000))]);   // Ravi's home loads just after the village cancelled = { promise: new Promise(r => { res = r; }).then(() => { throw CANCEL; }), resolve: () => res() };
+    cancelled = { promise: new Promise(r => { res = r; }).then(() => { throw CANCEL; }), resolve: () => res() };
     cancelled.promise.catch(() => {});
+    v.aaa?.film?.(true);
+    // Ravi's home loads just after the village: wait for it (skipping or restarting meanwhile ends this run)
+    if (!v.econ && v.econReady) { await Promise.race([v.econReady, new Promise(r => setTimeout(r, 20000))]); if (id !== run) return; }
     try { if (o.cut === 'short') await shortFilm(id); else await film(id, o.from || 0); }
     catch (e) { if (e !== CANCEL) { console.warn(e); cleanup(); v.goStop('riverbank', true); } }
   }
@@ -674,7 +681,14 @@ export function installStory(v) {
     else if (a === 'again') play(); });
   // the bridge assembles in story time
   let last = performance.now();
-  (function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; tickBridge(dt); requestAnimationFrame(loop); })(last);
+  // full-size textures that finish downloading during the film (index.html, slot()): each one is an upload and a hitch, so it
+  // goes in on a cut or while the picture is covered, never in the middle of a shot
+  let gated = []; const openGate = () => { const g = gated; gated = []; for (const r of g) r(); };
+  v.swapGate = () => st.classList.contains('on') && !v.covered ? new Promise(r => gated.push(r)) : null;
+  // is the village hidden behind something opaque this frame? (index.html then draws it at a tenth of the rate; never while recording)
+  const plEl = st.querySelector('.st-pl'), LIVE = /[?&](record|render)\b/.test(location.search), solid = el => el && +getComputedStyle(el).opacity > .999;
+  const isCovered = () => !LIVE && st.classList.contains('on') && ((PL.current && solid(plEl)) || (ins.classList.contains('on') && solid(ins)) || solid(fadeEl));
+  (function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; tickBridge(dt); v.covered = isCovered(); if (gated.length && (v.covered || !st.classList.contains('on'))) openGate(); requestAnimationFrame(loop); })(last);
 
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'story'; btn.textContent = '▶ Watch the story';
   btn.onclick = () => { A.init(); window.__v.play ? play() : window.__playerReady?.then(p => p && play()); };
