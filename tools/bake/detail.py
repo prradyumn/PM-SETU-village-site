@@ -132,16 +132,22 @@ for lst in planes.values():
         hit = np.where((OLO[:, 1] <= w['y1'] + .3) & (OHI[:, 1] >= w['y1'] - .02) & (OLO[:, [0, 2]] <= mid[[0, 2]] + .12).all(1) & (OHI[:, [0, 2]] >= mid[[0, 2]] - .12).all(1))[0]
         if any(obst[i]['m'] in ('concrete', 'roof_tile', 'tin', 'canopy', 'plinth') for i in hit): continue
         tops.setdefault(round(w['y1'] / .02), []).append((w['t0'], w['t1']))
+    allruns = []
     for yk, iv in tops.items():
         y1 = max(w['y1'] for w in lst if round(w['y1'] / .02) == yk)
         iv.sort(); runs = [list(iv[0])]
         for a, b in iv[1:]:
             if a <= runs[-1][1] + .02: runs[-1][1] = max(runs[-1][1], b)
             else: runs.append([a, b])
-        eps = .001 * (1 + int(abs(w0['n'][0]) > abs(w0['n'][2])))   # copings meeting at a corner: tops a hair apart, no flicker
-        for a, b in runs:
-            if b - a < .25: continue
-            wbox('coping', w0, a - .035, b + .035, y1 - .065, y1 + .025 + eps, -.02, .045); cop += 1
+        allruns += [(a, b, y1) for a, b in runs if b - a >= .25]
+    # copings meeting at a corner: tops 6 mm apart, so their overlapping corner squares never fight in the depth buffer
+    eps = .006 * int(abs(w0['n'][0]) > abs(w0['n'][2]))
+    for a, b, y1 in allruns:
+        # ends run 3.5 cm past the wall, except where another coping on this wall (another height) continues: there they
+        # stop at the joint, so no two copings share a face
+        ea = 0 if any(abs(a - b2) < .1 for a2, b2, y2 in allruns if y2 != y1) else .035
+        eb = 0 if any(abs(b - a2) < .1 for a2, b2, y2 in allruns if y2 != y1) else .035
+        wbox('coping', w0, a - ea, b + eb, y1 - .065, y1 + .025 + eps, -.02, .045); cop += 1
 print('coping runs', cop)
 
 # ---------------------------------------------------------------- 2. downpipes: one per house of two floors or more (two on wide ones)

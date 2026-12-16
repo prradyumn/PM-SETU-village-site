@@ -661,7 +661,8 @@ export function installStory(v) {
   }
   // play() the whole film; play({ from: 1 | 2 | 3 }) a chapter onwards; play({ cut: 'short' }) the 60-second 9:16 cut
   async function play(o = {}) {
-    A.init(); cleanup(); const id = run; let res; cancelled = { promise: new Promise(r => { res = r; }).then(() => { throw CANCEL; }), resolve: () => res() };
+    A.init(); cleanup(); const id = run; let res;
+    if (!v.econ && v.econReady) await Promise.race([v.econReady, new Promise(r => setTimeout(r, 20000))]);   // Ravi's home loads just after the village cancelled = { promise: new Promise(r => { res = r; }).then(() => { throw CANCEL; }), resolve: () => res() };
     cancelled.promise.catch(() => {});
     try { if (o.cut === 'short') await shortFilm(id); else await film(id, o.from || 0); }
     catch (e) { if (e !== CANCEL) { console.warn(e); cleanup(); v.goStop('riverbank', true); } }
@@ -669,7 +670,7 @@ export function installStory(v) {
   $('.st-skip').onclick = () => { cleanup(); v.goStop('riverbank', true); };
   end.addEventListener('click', e => { const a = e.target.dataset?.a;
     if (a === 'explore') { cleanup(); v.goStop('riverbank', true); }
-    else if (a === 'home') { cleanup(); v.econ?.openHome(0); }
+    else if (a === 'home') { cleanup(); (v.econReady || Promise.resolve()).then(() => v.econ?.openHome(0)); }
     else if (a === 'again') play(); });
   // the bridge assembles in story time
   let last = performance.now();

@@ -9,6 +9,9 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" crossorigin>
 <link rel="preload" href="data/world.bin" as="fetch" crossorigin>
+<!-- the props kit and the student are fetched by modules that start a few seconds in: start them with the page instead -->
+<link rel="preload" href="life/kit.bin" as="fetch" crossorigin>
+<link rel="preload" href="player/student.bin" as="fetch" crossorigin>
 <style>
   html,body{margin:0;height:100%;background:#0d0d0c;overflow:hidden;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#f2efe9}
   canvas{display:block}
@@ -466,7 +469,7 @@ function buildGroup(groupName, lm, lmScale) {
       map: texName ? tex(texName) : null, lightMap: lm, lightMapIntensity: PI * lmScale * .92,
       side: mname.startsWith('cloth') ? THREE.DoubleSide : THREE.FrontSide,
     });
-    if (m.tex && NORMALS[m.tex]) { mat.normalMap = tex(m.tex + '_n', 'jpg', false); mat.normalScale = new THREE.Vector2(NORMALS[m.tex], NORMALS[m.tex]); }
+    if (m.tex && NORMALS[m.tex] && !Q.has('noNormal')) { mat.normalMap = tex(m.tex + '_n', 'jpg', false); mat.normalScale = new THREE.Vector2(NORMALS[m.tex], NORMALS[m.tex]); }
     // scanned surfaces carry their own cavity occlusion (mortar joints, cracks, plank gaps) and roughness variation
     if (m.tex && ARM.has(m.tex)) { const a = tex(m.tex + '_arm', 'jpg', false); mat.aoMap = a; mat.aoMapIntensity = AO_K[m.tex] ?? .9; mat.roughnessMap = a; }
     if (GRIMY.test(mname)) grime(mat, mname.startsWith('pl_') ? 1.0 : 0.6);
@@ -484,6 +487,8 @@ function buildGroup(groupName, lm, lmScale) {
     // floor slabs end flush with the brick/plaster walls, signs and plinths they meet: push the concrete a hair back in
     // depth so those surfaces win the test every frame instead of flickering against it (z-fighting bands on the walls)
     if (mname === 'concrete') Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+    // the kirana's sacks are stacked flush against its crates and goods boxes (coplanar faces): the sacks give way the same way
+    if (mname === 'sack') Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
     const mesh = new THREE.Mesh(bg, mat); mesh.castShadow = mname !== 'net'; mesh.receiveShadow = true; mesh.name = mname;
     grp.add(mesh);
   }
@@ -493,7 +498,7 @@ const builtG = buildGroup('built', lmTex('built'), meta.lightmaps.built.scale);
 const blocksG = buildGroup('blocks', lmTex('blocks'), meta.lightmaps.blocks.scale);
 scene.add(builtG, blocksG);
 // tools/bake/detail.py: copings on the open wall tops, downpipes, meter boxes and their cables (own lightmap)
-const detailG = H.geo.detail && meta.lightmaps.detail ? buildGroup('detail', lmTex('detail'), meta.lightmaps.detail.scale) : null;
+const detailG = H.geo.detail && meta.lightmaps.detail && !Q.has('nodetail') ? buildGroup('detail', lmTex('detail'), meta.lightmaps.detail.scale) : null;
 if (detailG) scene.add(detailG);
 installWorks(THREE, scene, blocksG, tex, U);
 const wirePix = { value: 0.002 };
@@ -1743,7 +1748,11 @@ if (aaaM) window.__v.aaa = (await aaaM).install();
 // a lived-in village (life.js: shops, stalls, vehicles, kitchen smoke, wall paintings) and Ravi's home that grows with
 // the family's income (economy.js); both optional: ?noLife, ?noEconomy
 if (!Q.has('noLife')) { try { window.__v.village = await (await import('./life.js')).installLife(window.__v); } catch (err) { console.warn('Village life unavailable', err); } }
-if (!Q.has('noEconomy')) { try { window.__v.econ = await (await import('./economy.js')).installEconomy(window.__v); } catch (err) { console.warn('Economy unavailable', err); } }
+// Ravi's home (economy.js, a 2 MB model) first appears minutes into the story or at its own stop, so the first frame doesn't
+// wait for it: it loads right after (startEconomy below); the story and the home button wait for v.econReady
+let econGo; window.__v.econReady = Q.has('noEconomy') ? Promise.resolve(null) : new Promise(r => { econGo = r; }).then(() => import('./economy.js'))
+  .then(m => m.installEconomy(window.__v)).then(E => { window.__v.econ = E; renderer.compileAsync(scene, camera).catch(() => {}); return E; })
+  .catch(err => { console.warn('Economy unavailable', err); return null; });
 // story mode: one button plays the whole film (story.js), once the student can walk
 if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v)).catch(err => console.warn('Story unavailable', err));
 if (STOPS[Q.get('shot')]) goStop(Q.get('shot'), true);
@@ -1751,6 +1760,7 @@ if (portal) portal.lod(camera.position);
 if (!Q.has('noclouds')) { cloudify(scene); window.__playerReady?.then(P => P && cloudify(scene)); }
 await Promise.all([renderer.compileAsync(scene, camera), portal?.warm(renderer, camera, scene)]);   // campus and both portal looks, before the first frame rather than during it
 frame();
+setTimeout(() => econGo?.(), 400);   // Ravi's home: once the village is on screen
 </script>
 </body>
 </html>
