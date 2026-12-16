@@ -1440,8 +1440,10 @@ function addSmoke(xb, yb, zb, kind) {
   const n = kind === 'stack' ? 26 : kind === 'hearth' ? 16 : 12, src = { p: toThree(xb, yb, zb), kind, parts: [], on: true, k: 1 };
   const col = (kind === 'stack' ? new THREE.Color().setRGB(0.78, 0.74, 0.69) : new THREE.Color().setRGB(0.62, 0.65, 0.70)).multiplyScalar(1.15);
   const g = new THREE.PlaneGeometry(1, 1);
-  src.aP = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); src.aA = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
-  src.aP.setUsage(THREE.DynamicDrawUsage); src.aA.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', src.aP); g.setAttribute('aA', src.aA);
+  // both per-puff attributes in one interleaved buffer: one upload per column per frame, not two
+  const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(n * 6), 6); ib.setUsage(THREE.DynamicDrawUsage);
+  src.aP = new THREE.InterleavedBufferAttribute(ib, 4, 0); src.aA = new THREE.InterleavedBufferAttribute(ib, 2, 4); src.buf = ib; g.setAttribute('aP', src.aP); g.setAttribute('aA', src.aA);
+  src.reach = new THREE.Sphere(src.p, kind === 'stack' ? 80 : kind === 'hearth' ? 45 : 25);   // every puff of the column stays inside this
   const mat = smokeMaterial(col); mat.uniforms.map.value = smokeTex;
   const mesh = new THREE.InstancedMesh(g, mat, n); mesh.frustumCulled = false; mesh.userData.noReflect = true; scene.add(mesh);
   for (let i = 0; i < n; i++) src.parts.push({ age: i / n * (kind === 'stack' ? 26 : kind === 'hearth' ? 30 : 14), rot: Math.random() * 6.28 });
@@ -1501,11 +1503,15 @@ const birds = new THREE.InstancedMesh(birdGeo, birdMat, nb); birds.frustumCulled
 const birdData = []; { let k = 0; for (const f of flocks) for (let i = 0; i < f.n; i++, k++) { birds.setColorAt(k, new THREE.Color().setRGB(...f.col)); birdData.push({ f, o: Math.random() * 6.28, dr: (Math.random() - .5) * 10, dz: (Math.random() - .5) * 5, sp: 0.85 + Math.random() * 0.3 }); } }
 scene.add(birds);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _n = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _w = new THREE.Vector3();
-function updateAtmos(dt, t) {
+// Smoke is placed last in the frame, once the camera is where it will be drawn from: a column the camera cannot see only
+// ages (where a puff is depends on nothing but its age and the clock), and is neither rebuilt, uploaded nor drawn.
+const _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
+function updateSmoke(dt, t) {
+  camera.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const src of smokeSources) {
     const life = src.kind === 'stack' ? 26 : src.kind === 'hearth' ? 30 : 14;
-    src.k += ((src.on ? 1 : 0) - src.k) * Math.min(1, dt * 0.6); src.mesh.visible = src.k > 0.01;   // fires are lit and put out gently
-    if (!src.mesh.visible) continue;
+    src.k += ((src.on ? 1 : 0) - src.k) * Math.min(1, dt * 0.6); src.mesh.visible = src.k > 0.01 && _fr.intersectsSphere(src.reach);   // fires are lit and put out gently
+    if (!src.mesh.visible) { for (const u of src.parts) u.age = (u.age + dt) % life; continue; }
     if (src.kind === 'hearth') {
       src.parts.forEach((u, i) => {
         u.age = (u.age + dt) % life; const a = u.age / life, up = Math.min(1, u.age / 7);   // 7 s to climb, then it spreads
@@ -1513,7 +1519,7 @@ function updateAtmos(dt, t) {
         src.aP.setXYZW(i, _p.x, _p.y, _p.z, 0.9 + a * a * 16 + up * 2);
         src.aA.setXY(i, Math.min(1, a * 10) * (1 - a) * (0.42 - 0.22 * a) * src.k, u.rot + a * 0.4);
       });
-      src.aP.needsUpdate = src.aA.needsUpdate = true; continue;
+      src.buf.needsUpdate = true; continue;
     }
     src.parts.forEach((u, i) => {
       u.age = (u.age + dt) % life; const a = u.age / life;
@@ -1523,8 +1529,10 @@ function updateAtmos(dt, t) {
       src.aP.setXYZW(i, _p.x, _p.y, _p.z, sz);
       src.aA.setXY(i, Math.min(1, a * 8) * (1 - a) * (src.kind === 'stack' ? 0.7 : 0.38) * src.k, u.rot + a * 0.6);
     });
-    src.aP.needsUpdate = src.aA.needsUpdate = true;
+    src.buf.needsUpdate = true;
   }
+}
+function updateAtmos(dt, t) {
   mistMat.uniforms.uK.value = 1 - THREE.MathUtils.smoothstep(camera.position.y, 14, 60);
   for (const m of mists) m.visible = mistMat.uniforms.uK.value > 0.01;
   birdData.forEach((b, k) => {
@@ -1546,6 +1554,19 @@ if (!Q.has('noclouds')) cloudify(scene);
 // The scene is never drawn to the screen: it goes into the composer's linear, un-tone-mapped target, and three builds a
 // different program for that than for the canvas (AgX + sRGB). Compiling with no target bound warmed programs nothing ever
 // used, and the real ones were then linked one by one inside the first frame (1.2 s of it).
+// three draws a see-through, double-sided material in two passes by flipping material.side and setting needsUpdate on it,
+// twice per object per frame, and each time re-derives the material's whole program description (about 1 ms a frame for
+// one glass prop). The same two passes as two meshes, back faces first, then front: nothing to re-derive.
+function twoPass(root) {
+  const list = []; root.traverse(o => { const m = o.material; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && m && !Array.isArray(m) && m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass) list.push(o); });
+  for (const o of list) {
+    const src = o.material, half = side => { const c = src.clone(); c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey; c.side = side; return c; };
+    const front = new THREE.Mesh(o.geometry, half(THREE.FrontSide)); o.material = half(THREE.BackSide);
+    front.castShadow = o.castShadow; front.receiveShadow = o.receiveShadow; front.layers.mask = o.layers.mask; front.renderOrder = o.renderOrder; front.frustumCulled = o.frustumCulled;
+    if (o.userData.noReflect) front.userData.noReflect = true;
+    o.add(front);   // a child: same place (so the same sort depth; the parent's lower id draws first), hidden and shown with it
+  }
+}
 const warmPrograms = () => { const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); const done = renderer.compileAsync(scene, camera); renderer.setRenderTarget(rt); return done; };
 const firstWarm = warmPrograms().catch(() => {});   // links on the driver's own threads while the student, the props and the story load; awaited before the first frame
 
@@ -1626,7 +1647,8 @@ function frame() {
   const sq = stats && stats.begin();
   // while the film has the village fully covered (a plate, an insert, black: story.js sets __v.covered) it is drawn 10 times
   // a second, enough to keep the shadow map and the next cut warm; the GPU goes to what is on screen
-  if (!window.__v.covered || ++coverN % 6 === 0) composer.render(dt);
+  updateSmoke(dt, uTime.value);
+  if (!window.__v.covered || ++coverN % 6 === 0) { window.__v.aaa?.mirror(); composer.render(dt); }
   if (stats) stats.end(sq);
   if (saveReq) { const { name, r } = saveReq; saveReq = null; renderer.domElement.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name + '.png'; a.click(); r(b); }, 'image/png'); }
   frames++;
@@ -1774,13 +1796,14 @@ if (!Q.has('noLife')) { try { window.__v.village = await (await import('./life.j
 // Ravi's home (economy.js, a 2 MB model) first appears minutes into the story or at its own stop, so the first frame doesn't
 // wait for it: it loads right after (startEconomy below); the story and the home button wait for v.econReady
 let econGo; window.__v.econReady = Q.has('noEconomy') ? Promise.resolve(null) : new Promise(r => { econGo = r; }).then(() => (EV?.('econ0'), window.__v.aaa?.hold(2500), import('./economy.js')))
-  .then(m => (EV?.('econImported'), m.installEconomy(window.__v))).then(E => { window.__v.econ = E; EV?.('econCompile0'); window.__v.aaa?.hold(1500); warmPrograms().then(() => { EV?.('econCompile1'); window.__v.aaa?.hold(600); }).catch(() => {}); return E; })
+  .then(m => (EV?.('econImported'), m.installEconomy(window.__v))).then(E => { window.__v.econ = E; twoPass(scene); EV?.('econCompile0'); window.__v.aaa?.hold(1500); warmPrograms().then(() => { EV?.('econCompile1'); window.__v.aaa?.hold(600); }).catch(() => {}); return E; })
   .catch(err => { console.warn('Economy unavailable', err); return null; });
 // story mode: one button plays the whole film (story.js), once the student can walk
 if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v)).catch(err => console.warn('Story unavailable', err));
 if (STOPS[Q.get('shot')]) goStop(Q.get('shot'), true);
 if (portal) portal.lod(camera.position);
 if (!Q.has('noclouds')) { cloudify(scene); window.__playerReady?.then(P => P && cloudify(scene)); }
+twoPass(scene);
 { const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); const glass = portal?.warm(renderer, camera, scene); renderer.setRenderTarget(rt);
   await Promise.all([firstWarm, warmPrograms(), glass]); }   // campus and both portal looks, before the first frame rather than during it
 frame();

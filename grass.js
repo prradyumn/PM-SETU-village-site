@@ -183,6 +183,7 @@ export function createGrass(o) {
     ready, uWind, near: { field: 40, kaash: 56 }, get busy() { return !on || busy; },
     update() {
       if (!on) return;
+      if (lastP && !busy && lastP.equals(camera.position)) return;   // which chunks show, and how dense, depends on nothing but where the camera is
       const jumped = !lastP || lastP.distanceTo(camera.position) > 6; (lastP ||= new THREE.Vector3()).copy(camera.position);
       busy = field(camera, jumped) + kaash(camera, jumped) > 0;   // the grass near the camera isn't all built yet
     },

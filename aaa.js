@@ -89,7 +89,18 @@ export function install(v = window.__v) {
   const river=e.water, reflect=river.onBeforeRender;
   const eye=new THREE.Vector3(Infinity,0,0), rotation=new THREE.Quaternion();
   let lastWater=-1000;
-  river.onBeforeRender=function(...args){
+  // Drawn from inside the main render (three's Water does it from onBeforeRender) the reflection gets a render state of its
+  // own, and its light set carries a different version number from the main one's, though the lights are the same: every
+  // material drawn in both was then re-resolved to its program twice a frame (getParameters + the cache key, about 1 ms of
+  // JS a frame). mirror() draws it just before the main render instead, in the same render state. Only on frames where the
+  // shadow map is clean: when it is about to be redrawn the reflection has to come after that, so it stays where it was.
+  let mirrored=-1,tickNo=0;
+  function mirror(){
+    if(!river.visible||renderer.shadowMap.needsUpdate||renderer.shadowMap.autoUpdate)return;
+    camera.updateMatrixWorld();drawMirror.call(river,renderer,scene,camera);mirrored=tickNo;
+  }
+  river.onBeforeRender=function(...args){if(mirrored!==tickNo)drawMirror.apply(this,args);};
+  function drawMirror(...args){
     const now=performance.now(), moved=eye.distanceToSquared(camera.position)>.0004 || rotation.angleTo(camera.quaternion)>.001;
     // while you play the camera is close and always moving: half-rate reflections, hidden by the ripples
     if((!flags.reflectionCache || moved || now-lastWater>2500) && !(v.play?.active && (++waterFrame&1))){
@@ -129,7 +140,7 @@ export function install(v = window.__v) {
   const refresh=()=>{const r=RATES.find(x=>x>=best*.94);return r||best;};
   const TL=query.has('trace')?(window.__tierLog=[]):null, log=(from,fps)=>TL?.push({t:performance.now(),from,to:tier,fps,shot:window.__shotN||0});
   function tick(dt,focus,extent){
-    const ms=performance.now();
+    const ms=performance.now();tickNo++;
     dustMaterial.uniforms.uTime.value+=dt;
     sound.tick(dt);
     // while you play, the student's own shadow moves and animates: redraw every frame then (the cache is for the still village)
@@ -182,7 +193,7 @@ export function install(v = window.__v) {
   configure();addEventListener('resize',configure);
   // the village frees its shadow map while the lab is open: redraw it on the next tick
   function invalidate(){cachedExtent=0;cachedFocus.set(Infinity,0,0);}
-  return {flags,set,tick,invalidate,hold,film,atCut,refresh:configure,sound,get tier(){return tier},get cap(){return refresh()}};
+  return {flags,set,tick,invalidate,hold,film,atCut,mirror,refresh:configure,sound,get tier(){return tier},get cap(){return refresh()}};
 }
 
 function ambience(v){
