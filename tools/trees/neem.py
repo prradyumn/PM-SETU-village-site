@@ -126,7 +126,7 @@ def compound():
     return np.vstack(V), Fc
 TEMPL = [compound() for _ in range(6)]
 LV, LF, LC, LA = [], [], [], []; vo = 0
-base_cols = np.array([[0.035, 0.085, 0.022], [0.05, 0.11, 0.03], [0.09, 0.16, 0.04], [0.20, 0.19, 0.05]])   # deep, mid, fresh, yellowing
+base_cols = np.array([[0.042, 0.060, 0.022], [0.070, 0.090, 0.034], [0.115, 0.135, 0.048], [0.19, 0.17, 0.06], [0.085, 0.088, 0.058]])   # deep, mid, fresh, yellowing, dusty (winter, before the rains)
 for p, d, r in tips:
     for _ in range(int(rng.integers(6, 11))):
         u, w = perp(d); a = rng.uniform(0, 6.283); sp = math.radians(rng.uniform(20, 75))
@@ -138,7 +138,7 @@ for p, d, r in tips:
         tv, tf = TEMPL[int(rng.integers(len(TEMPL)))]
         LV.append(tv @ M.T + p + d * rng.uniform(-0.05, 0.05))
         LF += [tuple(v + vo for v in f) for f in tf]
-        k = rng.choice(4, p=[0.45, 0.35, 0.14, 0.06]); col = base_cols[k] * rng.uniform(0.85, 1.15)
+        k = rng.choice(5, p=[0.36, 0.34, 0.12, 0.06, 0.12]); col = base_cols[k] * rng.uniform(0.85, 1.15)
         LC.append(np.tile(np.append(col, 1.0), (len(tv), 1))); vo += len(tv)
 LV = np.vstack(LV); LC = np.vstack(LC)
 leaves = mesh_obj('leaves', LV, LF, {'col': ('POINT', LC)})
@@ -155,7 +155,7 @@ lattr = lnt.nodes.new('ShaderNodeAttribute'); lattr.attribute_name = 'col'
 lpr = lnt.nodes.new('ShaderNodeBsdfPrincipled'); lnt.links.new(lattr.outputs['Color'], lpr.inputs['Base Color'])
 lpr.inputs['Roughness'].default_value = 0.42
 ltr = lnt.nodes.new('ShaderNodeBsdfTranslucent'); ltint = lnt.nodes.new('ShaderNodeMix'); ltint.data_type = 'RGBA'
-SI(ltint, 'Factor').default_value = 0.5; SI(ltint, 'B').default_value = (0.25, 0.30, 0.02, 1)
+SI(ltint, 'Factor').default_value = 0.5; SI(ltint, 'B').default_value = (0.30, 0.28, 0.05, 1)
 lnt.links.new(lattr.outputs['Color'], SI(ltint, 'A')); lnt.links.new(SO(ltint), ltr.inputs['Color'])
 lmix = lnt.nodes.new('ShaderNodeMixShader'); lmix.inputs['Fac'].default_value = 0.3
 lnt.links.new(lpr.outputs[0], lmix.inputs[1]); lnt.links.new(ltr.outputs[0], lmix.inputs[2])

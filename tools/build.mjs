@@ -158,7 +158,8 @@ async function buildTex() {
       let input = src; const md = await sharp(src).metadata();
       const p2 = v => Math.pow(2, Math.round(Math.log2(v)));
       if (alpha || md.width % 4 || md.height % 4) { input = path.join(os.tmpdir(), `tex_${name}.png`); await sharp(src).resize(p2(md.width), p2(md.height), { fit: 'fill', kernel: 'lanczos3' }).png().toFile(input); }
-      await basisu(['-ktx2', '-etc1s', '-q', alpha ? '210' : '190', '-mipmap', '-y_flip', '-srgb', ...(alpha ? [] : ['-no_alpha']), input, '-output_file', out('tex', name + '.ktx2')]);
+      await basisu(['-ktx2', '-etc1s', '-q', name.includes('_oct') ? '255' : alpha ? '210' : '190',   // tree impostor atlases: fine foliage, top quality
+         '-mipmap', '-y_flip', '-srgb', ...(alpha ? [] : ['-no_alpha']), input, '-output_file', out('tex', name + '.ktx2')]);
       if (input !== src) fs.unlinkSync(input);
     });
     jobs.push(() => sharp(src).resize(128, 128, { fit: 'fill' }).webp({ quality: 72 }).toFile(out('tex', 'lo', name + '.webp')));
