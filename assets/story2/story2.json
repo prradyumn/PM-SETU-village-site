@@ -1,0 +1,9 @@
+{
+  "vo": [],
+  "plates": [],
+  "models": [
+    "bus",
+    "bridge"
+  ],
+  "note": "What exists so far: vo = keys of LINES2 (story2.js) recorded in vo/<key>.m4a; plates = image names in plates/<name>.webp (add <name>_depth too); models = 'bus' for models/bus.glb, 'bridge' for models/bridge.glb. Anything not listed is not requested: its placeholder is used."
+}

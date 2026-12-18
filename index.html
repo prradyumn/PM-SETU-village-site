@@ -1877,7 +1877,9 @@ let econGo; window.__v.econReady = Q.has('noEconomy') ? Promise.resolve(null) : 
   .then(m => (EV?.('econImported'), m.installEconomy(window.__v))).then(E => { window.__v.econ = E; twoPass(scene); EV?.('econCompile0'); window.__v.aaa?.hold(1500); warmPrograms().then(() => { EV?.('econCompile1'); window.__v.aaa?.hold(600); }).catch(() => {}); return E; })
   .catch(err => { console.warn('Economy unavailable', err); return null; });
 // story mode: one button plays the whole film (story.js), once the student can walk
-if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v)).catch(err => console.warn('Story unavailable', err));
+if (!RENDER && !Q.has('noStory') && portal && window.__playerReady) import('./story.js').then(m => m.installStory(window.__v))
+  .then(S => import('./story2.js').then(m => m.installStory2(window.__v, S)).catch(err => console.warn('Story 2 unavailable', err)))   // the V2 story and the V1 / V2 switch
+  .catch(err => console.warn('Story unavailable', err));
 if (STOPS[Q.get('shot')]) goStop(Q.get('shot'), true);
 if (portal) portal.lod(camera.position);
 if (!Q.has('noclouds')) { cloudify(scene); window.__playerReady?.then(P => P && cloudify(scene)); }

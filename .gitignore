@@ -12,3 +12,8 @@ source/life/gemini/
 .DS_Store
 **/.DS_Store
 grade/social/
+# V2 story: Gemini originals, preview renders, Blender backups and the raw (unpacked) exports stay on disk
+source/story2/gen/
+source/story2/previews/
+source/story2/models/*.glb
+*.blend1

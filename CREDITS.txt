@@ -841,3 +841,16 @@ Colour resampled to 1024 px and matched to the village's grade; normal maps and 
   wood          <- Weathered Planks           Dario Barresi, Dimitrios Savva   https://polyhaven.com/a/weathered_planks
   concrete      <- Dirty Concrete             Rob Tuytel                       https://polyhaven.com/a/dirty_concrete
   Licence: CC0 1.0 Universal  <https://creativecommons.org/publicdomain/zero/1.0/>
+
+---------------------------------------------------------------- V2 story ("One ITI, many villages", December 2026)
+The ITI bus and the finished bridge (assets/story2/models/bus.glb, bridge.glb) were modelled for this project by bmesh
+scripting in Blender (source/story2/scripts/bus.py, bridge.py; the .blend files beside them), to the proportions of an
+Indian rural mofussil bus and a PSC I-girder river bridge as seen in public photographs; no third-party model is used and
+neither carries a brand, logo, route number or lettering.
+Their surface textures (bus paint, seats, tyres, girder concrete, crash barriers, asphalt, stone pitching) and the
+reference images used while modelling (the bus front and rear, the bridge) were generated with Google Gemini for this
+project. The originals are kept on disk only (source/story2/gen, not in the repository); the tileable web copies and
+normal maps in source/story2/tex were made from them by source/story2/scripts/maketex.cjs (sharp, Apache-2.0).
+The GLBs are packed by tools/pack-glb.mjs with glTF Transform (MIT, Don McCurdy), meshoptimizer (MIT, Arseny
+Kapoulkine) and sharp (Apache-2.0, Lovell Fuller); these run offline only. The browser decodes them with three.js's
+bundled meshopt decoder (MIT).

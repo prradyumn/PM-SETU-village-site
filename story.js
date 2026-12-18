@@ -653,6 +653,7 @@ export function installStory(v) {
 
   // ---------------------------------------------------------------- start / stop
   function cleanup() {
+    for (const f of extraCleanup) { try { f(); } catch (e) { console.warn(e); } }   // other films' own pieces (story2.js)
     run++; cancelled?.resolve(); v.aaa?.film?.(false); showSub(null); caption(null); end.classList.remove('on', 'wall'); st.classList.remove('ended', 'vert'); hots.classList.remove('on'); endInsert(); PL.clear(); MO.clear(); if (v.clouds) v.clouds.speed = 1; clipStage(5, null);
     for (const a of Object.values(vo)) { try { a.pause(); } catch (e) {} }
     A.stopAll(.8);
@@ -695,6 +696,51 @@ export function installStory(v) {
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'story'; btn.textContent = '▶ Watch the story';
   btn.onclick = () => { A.init(); window.__v.play ? play() : window.__playerReady?.then(p => p && play()); };
   document.getElementById('ui')?.prepend(btn);
-  window.__story = { play, stop: cleanup, audio: A, get run() { return run; }, debug: { makePoster, shot, buildBridge, insert, plates: PL, clipStage, stageTop, timeLapse, endCard } };   // debug: used by the shot tests
+  // ---------------------------------------------------------------- shared with other films (story2.js, the V2 story)
+  // The same overlay, camera operator, sound, cancellation and Skip, so a second film plays through the same machinery.
+  // Nothing here runs unless another film calls it; this film's own play() is unchanged.
+  const extraCleanup = new Set();
+  async function runFilm(fn) {
+    A.init(); cleanup(); const id = run; let res;
+    cancelled = { promise: new Promise(r => { res = r; }).then(() => { throw CANCEL; }), resolve: () => res() };
+    cancelled.promise.catch(() => {});
+    v.aaa?.film?.(true);
+    if (!v.econ && v.econReady) { await Promise.race([v.econReady, new Promise(r => setTimeout(r, 20000))]); if (id !== run) return; }
+    try { await fn(id); }
+    catch (e) { if (e !== CANCEL) { console.warn(e); cleanup(); v.goStop('riverbank', true); } }
+  }
+  // the opening of a film: under black, the letterbox on, the village's own ambience aside, the full-size textures in
+  async function enter(id) {
+    await Promise.race([MO.ready, new Promise(r => setTimeout(r, 2500))]);
+    if (v.aaa) { ambWasOn = true; try { v.aaa.set('ambience', false); } catch (e) { ambWasOn = null; } }
+    await fade(id, 1, 400);
+    document.body.classList.add('story'); orbit.enabled = false; st.classList.add('on');
+    if (!window.__full) await until(id, () => window.__full, 5000).catch(e => { if (e === CANCEL) throw e; });
+    v.econ?.closeHome(); v.econ?.setStage(0);
+  }
+  // a line of voice-over from any script: { hi, en } and an optional recording's URL (a reading-time estimate without one)
+  async function speak(id, line, url) {
+    showSub(line); A.duck(true);
+    try {
+      let a = null;
+      if (url) { a = new Audio(); a.preload = 'auto'; a.src = url; a.onerror = () => { a.missing = true; }; await race(id, meta(a)); }
+      if (a && !a.missing && a.readyState >= 1) { a.currentTime = 0; await a.play().catch(() => {}); MO.sub(sub, a.duration || 4);
+        await race(id, new Promise(r => { a.onended = r; setTimeout(r, (a.duration || 12) * 1000 + 400); })).finally(() => a.pause()); }
+      else { const ms = Math.max(2600, line.en.split(/\s+/).length * 420 + 900); MO.sub(sub, ms / 1000); await wait(id, ms); }
+      await wait(id, 350);
+    } finally { showSub(null); A.duck(false); }
+  }
+  // the finished bridge, standing (no build, no construction kit); put back as it was when the film ends
+  function bridgeDone() {
+    const B = makeBridge(); scene.add(B.grp); B.on = false;
+    B.spans.forEach(s => { s.visible = true; s.scale.x = 1; s.children.forEach(c => { c.visible = true; }); s.userData.deck.material.color.set(0xb4bcc4); s.userData.landed = true; });
+    for (const o of [B.crane, B.hook, B.trav]) if (o) o.visible = false;
+    extraCleanup.add(function back() { for (const o of [B.crane, B.hook]) if (o) o.visible = true; B.spans.forEach(s => { s.userData.landed = false; }); extraCleanup.delete(back); });
+    return B;
+  }
+  const kit = { st, A, PL, MO, base, CANCEL, G, ease, easeIO, race, wait, until, fade, black, fresh, hidePlate, showSub, caption, insert, endInsert, shot, followStudent,
+    runFilm, enter, speak, bridgeDone, onBeat, cleanup, onCleanup: f => extraCleanup.add(f), btn, cut: () => { window.__shotN = (window.__shotN || 0) + 1; shotFrame = frameNo; v.aaa?.atCut?.(); openGate(); },
+    get run() { return run; } };
+  window.__story = { play, stop: cleanup, audio: A, get run() { return run; }, kit, debug: { makePoster, shot, buildBridge, insert, plates: PL, clipStage, stageTop, timeLapse, endCard } };   // debug: used by the shot tests
   return window.__story;
 }
