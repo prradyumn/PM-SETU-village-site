@@ -854,3 +854,25 @@ normal maps in source/story2/tex were made from them by source/story2/scripts/ma
 The GLBs are packed by tools/pack-glb.mjs with glTF Transform (MIT, Don McCurdy), meshoptimizer (MIT, Arseny
 Kapoulkine) and sharp (Apache-2.0, Lovell Fuller); these run offline only. The browser decodes them with three.js's
 bundled meshopt decoder (MIT).
+The bus shelter and the factory sheds (assets/story2/models/shelter.glb, sheds.glb) were modelled the same way
+(source/story2/scripts/shelter.py, sheds.py) and carry no brand, logo or lettering. Their sheet-metal, roof and
+roller-shutter textures are procedural (source/story2/scripts/maketex_works.cjs; no third-party images, no image
+generator). The shelter's wall pictures (shelter_wall, shelter_out) are painted by the same script over the Poly Haven
+plaster (Concrete Wall 003) and brick (Red Bricks 04) scans credited above; its steelwork uses
+  rusty_painted_metal <- Rusty Painted Metal     Amal Kumar                       https://polyhaven.com/a/rusty_painted_metal
+  (CC0 1.0 Universal, as above).
+V2 sounds (assets/story/audio: sfx_bus_engine, sfx_bus_door, sfx_bus_horn, sfx_school_bell, amb_classroom,
+amb_factory): generated for this project with ElevenLabs Sound Effects (eleven_text_to_sound_v3), used under the
+ElevenLabs terms of the account that generated them; looped and loudness-matched with FFmpeg. No recording of a real
+person or place; the classroom and gate voices are unintelligible by design. Listed in assets/story/audio/sources.json.
+V2 story plates (assets/story2/plates/*.webp, plates2.js): photographic stills generated for this project. With ChatGPT
+image generation: window_before, bus_window, hub_monitor, spoke_class, spoke_lathe, sensor, factory_gate, school_gate,
+and the sister's character sheet (source/story2/plates/sister_reference.png), which was made from the project's own Ravi
+reference sheet and attached when generating the two plates she appears in. With Google Gemini: the backdrops lab_wall
+(behind the dashboard) and cork (under the district map); Gemini's corner mark was removed from the web copies. Originals
+are in source/story2/plates. The web copies are 1600 x 900 WebP crops; a few lettering-like marks the generator added
+(a maker's mark on a monitor bezel and on the classroom TV) were painted out by hand, and the TV in spoke_lathe was softened.
+Ravi's sister and everyone else in these plates are fictional and AI-generated; they do not depict real people. No
+lettering was generated: every word seen on these plates (the LIVE tag, the painted wall line) is drawn in code.
+Depth maps (assets/story2/plates/*_depth.webp) were estimated offline with Depth Anything V2 Small through transformers.js,
+as for V1.

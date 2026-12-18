@@ -1,9 +1,30 @@
 {
   "vo": [],
-  "plates": [],
+  "plates": [
+    "window_before",
+    "window_before_depth",
+    "bus_window",
+    "bus_window_depth",
+    "hub_monitor",
+    "hub_monitor_depth",
+    "spoke_class",
+    "spoke_class_depth",
+    "spoke_lathe",
+    "spoke_lathe_depth",
+    "sensor",
+    "sensor_depth",
+    "factory_gate",
+    "factory_gate_depth",
+    "school_gate",
+    "school_gate_depth",
+    "lab_wall",
+    "cork"
+  ],
   "models": [
     "bus",
-    "bridge"
+    "bridge",
+    "shelter",
+    "sheds"
   ],
-  "note": "What exists so far: vo = keys of LINES2 (story2.js) recorded in vo/<key>.m4a; plates = image names in plates/<name>.webp (add <name>_depth too); models = 'bus' for models/bus.glb, 'bridge' for models/bridge.glb. Anything not listed is not requested: its placeholder is used."
+  "note": "What exists so far: vo = keys of LINES2 (story2.js) recorded in vo/<key>.m4a; plates = image names in plates/<name>.webp (add <name>_depth too); models = 'bus' for models/bus.glb, 'bridge' for models/bridge.glb, 'shelter' and 'sheds' for models/shelter.glb and models/sheds.glb. Anything not listed is not requested: its placeholder is used."
 }

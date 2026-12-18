@@ -1,5 +1,6 @@
 // PM-SETU · film sound: one music bus, a bed of ambience loops that crossfade between shots, and one-shot effects.
-// All recordings are public domain / CC0 (assets/story/audio/sources.json lists each file, its author and its licence).
+// Recordings are public domain / CC0, plus a few effects generated for the V2 story with ElevenLabs (assets/story/audio/
+// sources.json lists each file, its author and its licence).
 // The village's own Sound on / off button (aaa.js) mutes this too: both read the same 'pm-setu-muted' setting.
 export function createAudio(base = new URL('./assets/story/audio/', import.meta.url).href) {
   let ctx = null, master, buses = {}, have = null;

@@ -30,7 +30,7 @@ const SND = {
 };
 // the plates the film uses, in order (preloaded as the film starts)
 const PLATES_USED = ['window_before', 'bus_window', 'map_board', 'hub_monitor', 'spoke_class', 'spoke_lathe', 'sensor', 'dashboard', 'factory_gate', 'school_gate'];
-const PACE = { black: 1800, drone: 5600, road: 3200, busIn: 9, busHold: 1600, chase: 6.5, toITI: 8.5, sensor: 2600, lapse: 5, sprinkle: 400 };
+const PACE = { black: 1800, drone: 5600, road: 3200, busIn: 9, busHold: 1600, chase: 6.5, toITI: 6.5, sensor: 2600, lapse: 5, sprinkle: 400 };
 // V2's light, shot by shot: the exposure for the cut (ev) and trims on top of the stop's grade (keys: GRADE0 in index.html).
 // The sun can't move (the village is baked at a low ESE morning sun), so the time of day is told by exposure, contrast and
 // colour: warm light against cool shade in the morning, plain clean daylight at the ITI and the works, a deeper, cooler dusk.
@@ -73,9 +73,23 @@ export function installStory2(v, S = window.__story) {
     cut(); if (o.stop) v.goStop(o.stop, true); if (o.look) v.gradeLook?.(o.look); v.dof?.off();
     const f0 = o.fov || 40; camera.fov = innerWidth < innerHeight ? 2 * Math.atan(Math.tan(f0 * Math.PI / 360) * 1.8) * 180 / Math.PI : f0; camera.updateProjectionMatrix();
     const off = new THREE.Vector3(...o.off), at = new THREE.Vector3(...o.at), P = new THREE.Vector3(), T = new THREE.Vector3(), seed = Math.random() * 50;
-    let el = 0, first = true;
+    let el = 0, first = true; const O = new THREE.Vector3();
+    const inHouse = q => { const x = q.x, y = -q.z; for (const c of v.colliders) if (x > c[0] - .8 && x < c[2] + .8 && y > c[1] - .8 && y < c[3] + .8 && q.y < v.groundAt(x, y) + 13) return true; return false; };
     v.storyCam = dt => {
       el += dt; o.obj.updateMatrixWorld(); P.copy(off).applyMatrix4(o.obj.matrixWorld); T.copy(at).applyMatrix4(o.obj.matrixWorld);
+      // o.trail: the operator rides the bus's own route that many metres behind it (before the start, back along the first
+      // tangent), at o.height above the road: on a bend the camera keeps to the road instead of cutting the corner through
+      // whatever stands inside it (the neem by the shelter), and low enough to pass under the tree crowns
+      const R = o.bus?.route; if (o.trail && R) { const d = o.bus.dist - o.trail;
+        if (d >= 0) R.c.getPointAt(d / R.len, P); else { R.c.getPointAt(0, P); R.c.getTangentAt(0, O); P.addScaledVector(O, d); }
+        P.y += o.height ?? 2.6; }
+      // o.fixed [x, y, h]: an operator standing still at that spot (h above the ground), panning to keep the bus framed,
+      // looking a little ahead of it (o.lead m) as a camera operator leads a moving subject
+      if (o.fixed) { P.copy(v.toThree(o.fixed[0], o.fixed[1], v.groundAt(o.fixed[0], o.fixed[1]) + o.fixed[2]));
+        T.set(0, 1.6, o.lead ?? 3).applyMatrix4(o.obj.matrixWorld); }
+      // never inside a house: where the wanted spot is in (or within 0.8 m of) a building's footprint and below its roof,
+      // slide it in toward the bus until it is clear (a narrow street pulls the operator in close, as it would)
+      if (v.colliders) for (let i = 0; i < 12 && inHouse(P); i++) P.lerp(O.setFromMatrixPosition(o.obj.matrixWorld).setY(P.y), .18);
       const k = first ? 1 : 1 - Math.exp(-dt * (o.lag ?? 4)); first = false;
       camera.position.lerp(P, k); orbit.target.lerp(T, k);
       const t = el + seed, H = o.hand ?? .3;
@@ -98,9 +112,12 @@ export function installStory2(v, S = window.__story) {
     await loadManifest(); const { PL2, W2 } = parts(), E = v.econ;
     PL2.preload(PLATES_USED);
     const models = manifestNow.models || [];
+    await W2.loadModels(models);   // the Blender shelter and sheds, when the manifest lists them
     await K.enter(id); W2.makeShelter(); const bus = await W2.makeBus(models.includes('bus'));
     // the finished bridge: the Blender model when it exists (V1's piers hidden meanwhile), else V1's bridge, completed
     if (await W2.makeBridge(models.includes('bridge'))) W2.showBridge(true); else K.bridgeDone();
+    await W2.warm();   // V2's shaders compiled under the black, so no shot stalls on its first frame
+    W2.clearPath();    // the banana and shrub cards beside the bus's roads, which it would otherwise drive through
     K.onCleanup(() => { W2.reset(); PL2.clear(); end2.classList.remove('on'); for (const l of loops) l.stop?.(.4); loops.clear(); });
 
     // ============ 0 · pre-dawn: the village from the air, the bridge finished, the roads empty
@@ -123,15 +140,18 @@ export function installStory2(v, S = window.__story) {
     await race(id, W2.drive(bus, W2.ROUTES.arrive, PACE.busIn, { start: false }));
     snd('busDoor', { gain: .5 }); await wait(id, PACE.busHold);
     snd('busHorn', { gain: .25, pan: -.2 });
-    W2.drive(bus, W2.ROUTES.depart, PACE.chase + 6, { stop: false });
-    light({ obj: bus.grp, off: [-3.2, 4.5, -13], at: [0, 1.6, 14], fov: 42, lag: 2.5, look: 'dawn', stop: 'street' }, LIGHT2.chase, track);
+    W2.drive(bus, W2.ROUTES.depart, PACE.chase + 5.4, { stop: false });   // 102 m at the same 8.6 m/s as before
+    // standing on the open ground west of the village as the bus rounds the corner from the shelter and comes up the track
+    // behind the houses, the camera panning with it (found by a line-of-sight search: the bus in view for 90% of the move,
+    // 10-33 m away, the bamboo clump in the near foreground). A camera riding with the bus scraped walls and banana leaves.
+    light({ obj: bus.grp, bus, fixed: [-39.5, -124.5, 1.7], lead: 4, off: [0, 0, 0], at: [0, 1.6, 4], fov: 36, lag: 3, hand: .35, look: 'dawn', stop: 'street' }, LIGHT2.chase, track);
     A.bed({ amb_birds: .3, amb_wind: .3 }, .8); A.music('music_hope', { gain: .5, fade: 3 });
     await wait(id, PACE.chase * 1000);
     if (await PL2.show('bus_window', { fade: 250 })) { ap?.stop?.(1.2); await say(id, 'bus'); PL2.hide(300); }
 
     // ============ 3 · the hub: the bus at the ITI's gate; the map on the notice board; the class going out on camera
     A.bed({ amb_birds: .3, amb_wind: .15 }, .5); W2.lights(bus, false);
-    light({ look: 'day', stop: 'iti', p: [-60.5, -9.6, 1.7], t: [-30, -12.6, 1.6], p2: [-60.2, -9.9, 1.7], fov: 36, hand: .4, dur: PACE.toITI + 2, focus: bus.grp, ap: .5 }, LIGHT2.iti);
+    light({ look: 'day', stop: 'iti', p: [-60.5, -9.6, 1.7], t: [-40, -15, 1.6], p2: [-60.2, -9.9, 1.7], fov: 36, hand: .4, dur: PACE.toITI + 2, focus: bus.grp, ap: .5 }, LIGHT2.iti);
     await race(id, W2.drive(bus, W2.ROUTES.toITI, PACE.toITI, { start: false }));
     A.sfx('sfx_iti_bell', { gain: .35, pan: -.2 });
     await PL2.show('map_board', { fade: 300 }); A.space(.35, .5); A.bed({ [bedOf('classRoom')]: .12 }, .8);

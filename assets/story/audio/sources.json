@@ -378,5 +378,65 @@
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "duration_s": 0.15,
     "notes": "A short phone vibration/notification, synthesised for this project (December 2026); no real phone sound."
+  },
+  {
+    "file": "sfx_bus_engine.m4a",
+    "title": "Village bus, engine running (loop)",
+    "author": "generated for this project with ElevenLabs Sound Effects (eleven_text_to_sound_v3)",
+    "source_page": "ElevenLabs Flows, December 2026 (prompt written for this project)",
+    "licence": "Generated content, used under the ElevenLabs terms of the account that generated it; no third-party recording",
+    "licence_url": "https://elevenlabs.io/terms-of-use",
+    "duration_s": 10.5,
+    "notes": "Diesel village bus at low speed, exterior; looped with a 1.5 s crossfade. V2 story. Loudness-matched to -18 LUFS and encoded mono 48 kHz AAC with FFmpeg."
+  },
+  {
+    "file": "sfx_bus_door.m4a",
+    "title": "Village bus stopping, door opening",
+    "author": "generated for this project with ElevenLabs Sound Effects (eleven_text_to_sound_v3)",
+    "source_page": "ElevenLabs Flows, December 2026 (prompt written for this project)",
+    "licence": "Generated content, used under the ElevenLabs terms of the account that generated it; no third-party recording",
+    "licence_url": "https://elevenlabs.io/terms-of-use",
+    "duration_s": 3.0,
+    "notes": "Air-brake hiss and the folding door. V2 story. Loudness-matched to -18 LUFS and encoded mono 48 kHz AAC with FFmpeg."
+  },
+  {
+    "file": "sfx_bus_horn.m4a",
+    "title": "Village bus horn, two blasts",
+    "author": "generated for this project with ElevenLabs Sound Effects (eleven_text_to_sound_v3)",
+    "source_page": "ElevenLabs Flows, December 2026 (prompt written for this project)",
+    "licence": "Generated content, used under the ElevenLabs terms of the account that generated it; no third-party recording",
+    "licence_url": "https://elevenlabs.io/terms-of-use",
+    "duration_s": 2.48,
+    "notes": "Heard from ~30 m. V2 story. Loudness-matched to -18 LUFS and encoded mono 48 kHz AAC with FFmpeg."
+  },
+  {
+    "file": "sfx_school_bell.m4a",
+    "title": "School hand bell (ghanta)",
+    "author": "generated for this project with ElevenLabs Sound Effects (eleven_text_to_sound_v3)",
+    "source_page": "ElevenLabs Flows, December 2026 (prompt written for this project)",
+    "licence": "Generated content, used under the ElevenLabs terms of the account that generated it; no third-party recording",
+    "licence_url": "https://elevenlabs.io/terms-of-use",
+    "duration_s": 5.0,
+    "notes": "Brass plate bell struck for the end of the school day. V2 story. Loudness-matched to -18 LUFS and encoded mono 48 kHz AAC with FFmpeg."
+  },
+  {
+    "file": "amb_classroom.m4a",
+    "title": "Training classroom room tone (loop)",
+    "author": "generated for this project with ElevenLabs Sound Effects (eleven_text_to_sound_v3)",
+    "source_page": "ElevenLabs Flows, December 2026 (prompt written for this project)",
+    "licence": "Generated content, used under the ElevenLabs terms of the account that generated it; no third-party recording",
+    "licence_url": "https://elevenlabs.io/terms-of-use",
+    "duration_s": 13.0,
+    "notes": "Ceiling fan, chairs, paper; the instructor's voice far off and unintelligible. Looped with a 2 s crossfade. V2 story. Loudness-matched to -18 LUFS and encoded mono 48 kHz AAC with FFmpeg."
+  },
+  {
+    "file": "amb_factory.m4a",
+    "title": "Factory gate at shift change (loop)",
+    "author": "generated for this project with ElevenLabs Sound Effects (eleven_text_to_sound_v3)",
+    "source_page": "ElevenLabs Flows, December 2026 (prompt written for this project)",
+    "licence": "Generated content, used under the ElevenLabs terms of the account that generated it; no third-party recording",
+    "licence_url": "https://elevenlabs.io/terms-of-use",
+    "duration_s": 13.0,
+    "notes": "Machinery hum, compressor, bicycles, indistinct chatter with no words. Looped with a 2 s crossfade. V2 story. Loudness-matched to -18 LUFS and encoded mono 48 kHz AAC with FFmpeg."
   }
 ]

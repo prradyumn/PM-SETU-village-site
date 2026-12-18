@@ -88,7 +88,10 @@ export function createPlates2(st, base, have = () => true) {   // have(name): is
         const tv = PLATES.spoke_class.tv, x = r.x + tv.x0 * r.w, y = r.y + tv.y0 * r.h, w = (tv.x1 - tv.x0) * r.w, h = (tv.y1 - tv.y0) * r.h;
         if (!I.spoke_class) { g.fillStyle = '#0d0d0d'; g.fillRect(x - w * .03, y - h * .05, w * 1.06, h * 1.1); }
         g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-        if (I.hub_monitor) { const k = Math.max(w / I.hub_monitor.width, h / I.hub_monitor.height) * 1.25; g.filter = 'saturate(1.08) contrast(1.05)'; g.drawImage(I.hub_monitor, x + w / 2 - I.hub_monitor.width * k * .55, y + h / 2 - I.hub_monitor.height * k * .5, I.hub_monitor.width * k, I.hub_monitor.height * k); g.filter = 'none'; }
+        if (I.hub_monitor) {   // the hub monitor's own screen (the instructor at the whiteboard), cropped to the TV's shape
+          const M = I.hub_monitor, sc = PLATES.hub_monitor.screen, ar = w / h; let sx = sc.x0 * M.width, sy = sc.y0 * M.height, sw = (sc.x1 - sc.x0) * M.width, sh = (sc.y1 - sc.y0) * M.height;
+          if (sw / sh < ar) { const nh = sw / ar; sy += (sh - nh) / 2; sh = nh; } else { const nw = sh * ar; sx += (sw - nw) / 2; sw = nw; }
+          g.filter = 'saturate(1.08) contrast(1.05)'; g.drawImage(M, sx, sy, sw, sh, x, y, w, h); g.filter = 'none'; }
         else { g.fillStyle = '#2f3a40'; g.fillRect(x, y, w, h); text('हब की कक्षा, लाइव', x + w / 2, y + h * .52, h * .12, '#e8e6e1', { a: 'center' }); }
         // a TV's own look: scanline faintness, a little bloom, the room's window in the glass
         g.globalAlpha = .06; for (let yy = y; yy < y + h; yy += 3) { g.fillStyle = '#000'; g.fillRect(x, yy, w, 1); } g.globalAlpha = 1;
@@ -138,9 +141,10 @@ export function createPlates2(st, base, have = () => true) {   // have(name): is
         text('आईटीआई', 0, h * .3, h * .36, '#b3361b', { a: 'center', f: "'Yatra One'," + DEV }); g.restore(); } },
   };
   // where things sit in each image (fractions of the image), set after looking at the generated art
-  PLATES.spoke_class.tv = { x0: .38, y0: .16, x1: .62, y1: .36 };
-  PLATES.sensor.led = { x: .56, y: .44 };
-  PLATES.school_gate.panel = { x0: .6, y0: .22, x1: .92, y1: .5, skew: -.04 };
+  PLATES.spoke_class.tv = { x0: .414, y0: .157, x1: .689, y1: .404 };
+  PLATES.hub_monitor.screen = { x0: .143, y0: .222, x1: .408, y1: .485 };   // the field monitor's picture in hub_monitor
+  PLATES.sensor.led = { x: .515, y: .404 };
+  PLATES.school_gate.panel = { x0: .594, y0: .302, x1: .986, y1: .566, skew: .015 };
 
   // the notice-board map: a printed district map pinned to cork, the hub in red, four spokes in blue, thread pulled to each
   // (generic labels, not real place names: the map is illustrative)
